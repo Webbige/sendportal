@@ -31,8 +31,10 @@ This fork embeds the [Unlayer](https://unlayer.com) drag-and-drop email builder 
 
 1. Set `UNLAYER_PROJECT_ID` in `.env` (public project id from the Unlayer console).
 2. Run migrations (`php artisan migrate`) so `unlayer_design` columns exist on templates and campaigns.
-3. Open **Templates → Create/Edit** or **Campaigns → Create/Edit** — the Unlayer editor loads instead of CodeMirror/Summernote.
-4. On save, exported HTML is stored in `content` (used when sending) and design JSON in `unlayer_design` (used to re-edit).
+3. Open **Templates → Create/Edit** or **Campaigns → Create/Edit** — use the **Unlayer | HTML** toggle.
+4. **Unlayer** mode: on save, exported HTML goes to `content` and design JSON to `unlayer_design` (for re-edit).
+5. **HTML** mode: paste/edit raw HTML in a textarea (classic SendPortal). On save, only `content` is updated; existing `unlayer_design` is left unchanged so you can switch back. Pasted HTML does **not** rebuild Unlayer JSON.
+6. Last mode is remembered per form in `localStorage`. If design JSON already exists, the form defaults to Unlayer.
 
 Optional env keys: `UNLAYER_DISPLAY_MODE` (default `email`), `UNLAYER_EDITOR_HEIGHT` (default `700px`).
 
