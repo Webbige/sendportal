@@ -25,6 +25,19 @@ If you would like to add SendPortal to an existing application, please follow th
 
 If you are upgrading from SendPortal V3, please follow the [upgrade guide](https://sendportal.io/docs/v4/getting-started/upgrade-guide).
 
+## Unlayer email builder
+
+This fork embeds the [Unlayer](https://unlayer.com) drag-and-drop email builder on **Templates** and **Campaigns** content screens via app-layer view overrides in `resources/views/sendportal` (no vendor hacks).
+
+1. Set `UNLAYER_PROJECT_ID` in `.env` (public project id from the Unlayer console).
+2. Run migrations (`php artisan migrate`) so `unlayer_design` columns exist on templates and campaigns.
+3. Open **Templates → Create/Edit** or **Campaigns → Create/Edit** — the Unlayer editor loads instead of CodeMirror/Summernote.
+4. On save, exported HTML is stored in `content` (used when sending) and design JSON in `unlayer_design` (used to re-edit).
+
+Optional env keys: `UNLAYER_DISPLAY_MODE` (default `email`), `UNLAYER_EDITOR_HEIGHT` (default `700px`).
+
+In the Unlayer project settings, add your app domain (e.g. `sendportal.test`) under Allowed Domains for production embeds.
+
 ## Requirements
 SendPortal V4 requires:
 

@@ -12,6 +12,8 @@ use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 use RuntimeException;
 use Sendportal\Base\Facades\Sendportal;
+use Sendportal\Base\Models\Campaign;
+use Sendportal\Base\Models\Template;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -26,6 +28,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrap();
+
+        // App-layer SendPortal view overrides (Unlayer editor, etc.)
+        $this->app['view']->prependNamespace(
+            'sendportal',
+            resource_path('views/sendportal')
+        );
 
         Sendportal::setCurrentWorkspaceIdResolver(
             static function () {
@@ -61,5 +69,31 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Livewire::component('setup', Setup::class);
+
+        $this->persistUnlayerDesign(Template::class);
+        $this->persistUnlayerDesign(Campaign::class);
+    }
+
+    /**
+     * Persist Unlayer design JSON from the request onto SendPortal models.
+     *
+     * Core FormRequests only validate `content`; this keeps design JSON in sync
+     * without patching vendor controllers.
+     *
+     * @param  class-string  $modelClass
+     */
+    private function persistUnlayerDesign(string $modelClass): void
+    {
+        $modelClass::saving(static function ($model): void {
+            $request = request();
+
+            if (! $request || ! $request->exists('unlayer_design')) {
+                return;
+            }
+
+            $design = $request->input('unlayer_design');
+
+            $model->unlayer_design = ($design === null || $design === '') ? null : $design;
+        });
     }
 }
