@@ -4,15 +4,22 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Credits\Observers\CampaignCreditObserver;
+use App\Credits\Observers\MessageCreditObserver;
+use App\Credits\Services\CreditQuotaService;
+use App\Credits\Services\CreditService;
 use App\Livewire\Setup;
 use App\Models\ApiToken;
 use App\Models\User;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 use RuntimeException;
 use Sendportal\Base\Facades\Sendportal;
+use Sendportal\Base\Interfaces\QuotaServiceInterface;
 use Sendportal\Base\Models\Campaign;
+use Sendportal\Base\Models\Message;
 use Sendportal\Base\Models\Template;
 
 class AppServiceProvider extends ServiceProvider
@@ -22,7 +29,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(CreditService::class);
+
+        $this->app->bind(QuotaServiceInterface::class, CreditQuotaService::class);
     }
 
     public function boot(): void
@@ -34,6 +43,20 @@ class AppServiceProvider extends ServiceProvider
             'sendportal',
             resource_path('views/sendportal')
         );
+
+        Campaign::observe(CampaignCreditObserver::class);
+        Message::observe(MessageCreditObserver::class);
+
+        View::composer('layouts.header.creditsBalance', function ($view) {
+            $available = null;
+
+            if (auth()->check() && auth()->user()->currentWorkspaceId()) {
+                $available = app(CreditService::class)
+                    ->available((int) auth()->user()->currentWorkspaceId());
+            }
+
+            $view->with('creditAvailable', $available);
+        });
 
         Sendportal::setCurrentWorkspaceIdResolver(
             static function () {
