@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\Credits\PackageController as CreditPackageControl
 use App\Http\Controllers\Admin\Credits\WorkspaceCreditsController;
 use App\Http\Controllers\Auth\ApiTokenController;
 use App\Http\Controllers\Credits\HistoryController as CreditsHistoryController;
+use App\Http\Controllers\Suppression\OverviewController as SuppressionOverviewController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\OwnsCurrentWorkspace;
 use App\Http\Middleware\RequireWorkspace;
@@ -115,6 +116,7 @@ Route::middleware(['auth', 'verified', RequireWorkspace::class])->group(
         Sendportal::webRoutes();
 
         Route::get('credits', CreditsHistoryController::class)->name('credits.history');
+        Route::get('suppression', SuppressionOverviewController::class)->name('suppression.overview');
     }
 );
 
