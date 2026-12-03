@@ -1,6 +1,11 @@
 <?php
 
+use App\Http\Controllers\Admin\Credits\OverviewController as CreditsOverviewController;
+use App\Http\Controllers\Admin\Credits\PackageController as CreditPackageController;
+use App\Http\Controllers\Admin\Credits\WorkspaceCreditsController;
 use App\Http\Controllers\Auth\ApiTokenController;
+use App\Http\Controllers\Credits\HistoryController as CreditsHistoryController;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\OwnsCurrentWorkspace;
 use App\Http\Middleware\RequireWorkspace;
 use Illuminate\Routing\Router;
@@ -108,7 +113,27 @@ Route::namespace('Workspaces')->middleware(
 Route::middleware(['auth', 'verified', RequireWorkspace::class])->group(
     static function () {
         Sendportal::webRoutes();
+
+        Route::get('credits', CreditsHistoryController::class)->name('credits.history');
     }
 );
+
+Route::middleware(['auth', 'verified', EnsureUserIsAdmin::class])
+    ->prefix('admin/credits')
+    ->name('admin.credits.')
+    ->group(static function (Router $router) {
+        $router->get('/', CreditsOverviewController::class)->name('overview');
+
+        $router->get('packages', [CreditPackageController::class, 'index'])->name('packages.index');
+        $router->get('packages/create', [CreditPackageController::class, 'create'])->name('packages.create');
+        $router->post('packages', [CreditPackageController::class, 'store'])->name('packages.store');
+        $router->get('packages/{package}/edit', [CreditPackageController::class, 'edit'])->name('packages.edit');
+        $router->put('packages/{package}', [CreditPackageController::class, 'update'])->name('packages.update');
+        $router->delete('packages/{package}', [CreditPackageController::class, 'destroy'])->name('packages.destroy');
+
+        $router->get('workspaces/{workspace}', [WorkspaceCreditsController::class, 'show'])->name('show');
+        $router->post('workspaces/{workspace}/packages', [WorkspaceCreditsController::class, 'assignPackage'])->name('assign-package');
+        $router->post('workspaces/{workspace}/adjustments', [WorkspaceCreditsController::class, 'adjust'])->name('adjust');
+    });
 
 Sendportal::publicWebRoutes();

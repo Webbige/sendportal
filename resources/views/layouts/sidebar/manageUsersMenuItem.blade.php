@@ -1,8 +1,22 @@
 @auth()
+    <li class="nav-item {{ request()->routeIs('credits.history') ? 'active' : '' }}">
+        <a class="nav-link" href="{{ route('credits.history') }}">
+            <i class="fa-fw fas fa-coins mr-2"></i><span>{{ __('Credits') }}</span>
+        </a>
+    </li>
+
     @if (auth()->user()->ownsCurrentWorkspace())
         <li class="nav-item {{ request()->is('users*') ? 'active' : '' }}">
             <a class="nav-link" href="{{ route('users.index') }}">
                 <i class="fa-fw fas fa-users mr-2"></i><span>{{ __('Manage Users') }}</span>
+            </a>
+        </li>
+    @endif
+
+    @if (auth()->user()->is_admin)
+        <li class="nav-item {{ request()->is('admin/credits*') ? 'active' : '' }}">
+            <a class="nav-link" href="{{ route('admin.credits.overview') }}">
+                <i class="fa-fw fas fa-shield-alt mr-2"></i><span>{{ __('Credits admin') }}</span>
             </a>
         </li>
     @endif

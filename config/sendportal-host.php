@@ -13,6 +13,7 @@ return [
     'locale' => [
         'supported' => [
             'en' => ['name' => 'English', 'native' => 'English'],
+            'nl' => ['name' => 'Dutch', 'native' => 'Nederlands'],
         ],
     ],
 
