@@ -38,5 +38,17 @@
     "Credit history": "Credit history",
     "No credit movements yet.": "No credit movements yet.",
     "Credits": "Credits",
-    "No workspaces found.": "No workspaces found."
+    "No workspaces found.": "No workspaces found.",
+    "Tags": "Lists",
+    "New Tag": "Create List",
+    "Create Tag": "Create List",
+    "Edit Tag": "Edit List",
+    "Tag Name": "List Name",
+    "Select Tags": "Select Lists",
+    "You have not created any tags.": "You have not created any lists yet.",
+    "One or more of the tags is invalid.": "One or more of the lists is invalid.",
+    "Close": "Close",
+    "Create Subscriber": "Create Subscriber",
+    "Edit Subscriber": "Edit Subscriber",
+    "Cancel": "Cancel"
 }
