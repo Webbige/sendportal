@@ -114,6 +114,10 @@ Route::middleware(['auth', 'verified', RequireWorkspace::class])->group(
     static function () {
         Sendportal::webRoutes();
 
+        // Alias: mailing lists are Tags in SendPortal core (`/tags`).
+        Route::get('lists', static fn () => redirect()->route('sendportal.tags.index'))
+            ->name('lists.index');
+
         Route::get('credits', CreditsHistoryController::class)->name('credits.history');
     }
 );

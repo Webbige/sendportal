@@ -58,5 +58,18 @@
     "Save": "Opslaan",
     "My Profile": "Mijn profiel",
     "API Tokens": "API-tokens",
-    "Manage Users": "Gebruikers beheren"
+    "Manage Users": "Gebruikers beheren",
+    "Tags": "Lijsten",
+    "New Tag": "Maak lijst",
+    "Create Tag": "Lijst aanmaken",
+    "Edit Tag": "Lijst bewerken",
+    "Tag Name": "Lijstnaam",
+    "Select Tags": "Selecteer lijsten",
+    "You have not created any tags.": "Je hebt nog geen lijsten aangemaakt.",
+    "One or more of the tags is invalid.": "Een of meer lijsten zijn ongeldig.",
+    "Close": "Sluiten",
+    "Create Subscriber": "Abonnee toevoegen",
+    "Edit Subscriber": "Abonnee bewerken",
+    "New Subscriber": "Nieuwe abonnee",
+    "Subscribers": "Abonnees"
 }
