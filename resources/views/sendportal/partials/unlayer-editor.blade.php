@@ -219,7 +219,7 @@
             <button type="button" class="btn btn-sm btn-outline-primary" id="btn-html-open-preview">
                 {{ __('Open in new window') }}
             </button>
-            <span class="editor-mode-note mb-0" data-html-preview-build="v3-blob">{{ __('Live preview — updates as you type. If empty, use Open in new window.') }}</span>
+            <span class="editor-mode-note mb-0" data-html-preview-build="v4-keep-html">{{ __('Live preview — updates as you type. If empty, use Open in new window.') }}</span>
         </div>
 
         <div id="html-code-pane">
@@ -302,8 +302,15 @@
                     return 'html';
                 }
 
+                // Saved Unlayer design → open the builder.
                 if (hasDesign) {
                     return 'unlayer';
+                }
+
+                // Existing HTML and no design JSON → HTML is the source of truth
+                // (avoid landing in Unlayer then wiping pasted mailings on switch).
+                if (contentField && contentField.value.trim().length > 0) {
+                    return 'html';
                 }
 
                 var remembered = rememberedMode();
@@ -460,26 +467,30 @@
 
                 unlayerInitialized = true;
 
-                unlayer.init({
-                    id: 'unlayer-editor-container',
-                    projectId: projectId,
-                    displayMode: @json($displayMode),
-                    mergeTags: [
-                        { name: 'Email', value: '@{{email}}', sample: 'subscriber@example.com' },
-                        { name: 'First Name', value: '@{{first_name}}', sample: 'Ada' },
-                        { name: 'Last Name', value: '@{{last_name}}', sample: 'Lovelace' },
-                        { name: 'Unsubscribe URL', value: '@{{unsubscribe_url}}', sample: 'https://example.com/unsubscribe' },
-                        { name: 'Webview URL', value: '@{{webview_url}}', sample: 'https://example.com/webview' },
-                        { name: 'Content (template slot)', value: '@{{content}}', sample: '' }
-                    ]
-                });
+                try {
+                    unlayer.init({
+                        id: 'unlayer-editor-container',
+                        projectId: projectId,
+                        displayMode: @json($displayMode),
+                        mergeTags: [
+                            { name: 'Email', value: '@{{email}}', sample: 'subscriber@example.com' },
+                            { name: 'First Name', value: '@{{first_name}}', sample: 'Ada' },
+                            { name: 'Last Name', value: '@{{last_name}}', sample: 'Lovelace' },
+                            { name: 'Unsubscribe URL', value: '@{{unsubscribe_url}}', sample: 'https://example.com/unsubscribe' },
+                            { name: 'Webview URL', value: '@{{webview_url}}', sample: 'https://example.com/webview' },
+                            { name: 'Content (template slot)', value: '@{{content}}', sample: '' }
+                        ]
+                    });
 
-                unlayer.addEventListener('editor:ready', function () {
-                    unlayerReady = true;
-                    if (initialDesign) {
-                        unlayer.loadDesign(initialDesign);
-                    }
-                });
+                    unlayer.addEventListener('editor:ready', function () {
+                        unlayerReady = true;
+                        if (initialDesign) {
+                            unlayer.loadDesign(initialDesign);
+                        }
+                    });
+                } catch (e) {
+                    unlayerInitialized = false;
+                }
             }
 
             function setMode(mode, options) {
@@ -497,15 +508,27 @@
                 if (mode === 'unlayer') {
                     htmlPanel.hidden = true;
                     unlayerPanel.hidden = false;
-                    ensureUnlayer();
+                    try {
+                        ensureUnlayer();
+                    } catch (e) {
+                        // Unlayer init must not break HTML preview handlers.
+                    }
                 } else {
                     unlayerPanel.hidden = true;
                     htmlPanel.hidden = false;
                     setHtmlView(currentHtmlView);
 
-                    // Pull latest HTML from Unlayer into the textarea when leaving Unlayer,
-                    // so the paste editor starts from what was on the canvas.
-                    if (options.fromUnlayer && unlayerReady && typeof unlayer !== 'undefined') {
+                    // Pull Unlayer canvas HTML only when it is the source of truth:
+                    // empty textarea, or a saved Unlayer design exists. Never overwrite
+                    // existing pasted/saved HTML when there is no design JSON — that was
+                    // wiping Seyntex-style mailings and leaving a blank preview.
+                    var existingHtml = (contentField.value || '').trim();
+                    var shouldExportFromUnlayer = options.fromUnlayer
+                        && unlayerReady
+                        && typeof unlayer !== 'undefined'
+                        && (!existingHtml || hasDesign);
+
+                    if (shouldExportFromUnlayer) {
                         unlayer.exportHtml(function (data) {
                             if (data && typeof data.html === 'string') {
                                 contentField.value = data.html;
