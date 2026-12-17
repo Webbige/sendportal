@@ -47,6 +47,7 @@
 
         #id-field-content-html {
             min-height: 420px;
+            resize: both;
             font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
             font-size: 0.875rem;
         }
@@ -55,11 +56,25 @@
             pointer-events: none;
         }
 
-        #html-live-preview {
+        /* Iframes ignore CSS resize; wrap so the pane gets a bottom-right handle like the textarea. */
+        .html-preview-resizer {
+            resize: both;
+            overflow: auto;
             width: 100%;
-            min-height: 420px;
+            max-width: 100%;
+            min-width: 240px;
             height: 520px;
+            min-height: 200px;
             border: 1px solid #ced4da;
+            background: #fff;
+        }
+
+        .html-preview-resizer #html-live-preview {
+            display: block;
+            width: 100%;
+            height: 100%;
+            min-height: 100%;
+            border: 0;
             background: #fff;
         }
 
@@ -229,12 +244,15 @@
             {{--
               Trusted admin HTML mode: no sandbox. Blob URL is the primary load path
               (more reliable than srcdoc alone for full email documents); srcdoc is fallback.
+              Outer .html-preview-resizer provides the same corner resize handle as the textarea.
             --}}
-            <iframe
-                id="html-live-preview"
-                title="{{ __('HTML mailing preview') }}"
-                referrerpolicy="no-referrer"
-            ></iframe>
+            <div class="html-preview-resizer">
+                <iframe
+                    id="html-live-preview"
+                    title="{{ __('HTML mailing preview') }}"
+                    referrerpolicy="no-referrer"
+                ></iframe>
+            </div>
         </div>
 
         <p class="editor-mode-note mt-2 mb-0">
