@@ -154,8 +154,7 @@
                 </div>
                 <div class="mb-2">
                     <span class="small text-muted">{{ __('Preview') }}</span>
-                    {{-- allow-same-origin: opaque unique-origin sandboxes blank some email HTML (CSS/images); scripts stay blocked --}}
-                    <iframe id="ai-mailing-preview" class="ai-mailing-preview mt-1" title="{{ __('AI mailing preview') }}" sandbox="allow-same-origin"></iframe>
+                    <iframe id="ai-mailing-preview" class="ai-mailing-preview mt-1" title="{{ __('AI mailing preview') }}"></iframe>
                 </div>
                 <div class="d-flex flex-wrap" style="gap: 0.5rem;">
                     <button type="button" class="btn btn-sm btn-success" id="ai-mailing-insert">
@@ -217,7 +216,10 @@
                     {{ __('Both') }}
                 </button>
             </div>
-            <span class="editor-mode-note mb-0">{{ __('Live preview updates as you edit (sandboxed).') }}</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-html-open-preview">
+                {{ __('Open in new window') }}
+            </button>
+            <span class="editor-mode-note mb-0" data-html-preview-build="v3-blob">{{ __('Live preview — updates as you type. If empty, use Open in new window.') }}</span>
         </div>
 
         <div id="html-code-pane">
@@ -225,14 +227,13 @@
         </div>
         <div id="html-preview-pane" hidden>
             {{--
-              Empty sandbox (unique opaque origin) leaves many real email HTMLs blank in Chrome
-              (external fonts/images + styled layout). allow-same-origin without allow-scripts
-              keeps script execution blocked while CSS/style tags and images render.
+              Trusted admin HTML mode: no sandbox. Blob URL is the primary load path
+              (more reliable than srcdoc alone for full email documents); srcdoc is fallback.
             --}}
             <iframe
                 id="html-live-preview"
                 title="{{ __('HTML mailing preview') }}"
-                sandbox="allow-same-origin"
+                referrerpolicy="no-referrer"
             ></iframe>
         </div>
 
@@ -277,6 +278,8 @@
             var submitting = false;
             var previewTimer = null;
             var lastPreviewHtml = null;
+            var previewBlobUrl = null;
+            var btnHtmlOpenPreview = document.getElementById('btn-html-open-preview');
 
             function rememberedMode() {
                 try {
@@ -339,18 +342,74 @@
                 }
             }
 
-            function refreshHtmlPreview() {
+            function revokePreviewBlob() {
+                if (previewBlobUrl) {
+                    try {
+                        URL.revokeObjectURL(previewBlobUrl);
+                    } catch (e) {
+                        // ignore
+                    }
+                    previewBlobUrl = null;
+                }
+            }
+
+            function refreshHtmlPreview(force) {
                 if (!htmlLivePreview || !contentField) {
                     return;
                 }
 
                 var html = contentField.value || '';
-                if (html === lastPreviewHtml) {
+                if (!force && html === lastPreviewHtml) {
                     return;
                 }
 
                 lastPreviewHtml = html;
-                htmlLivePreview.srcdoc = html;
+
+                // Prefer blob URL for full email documents (DOCTYPE/html/head/body).
+                // Fall back to srcdoc if Blob/URL APIs are unavailable.
+                try {
+                    revokePreviewBlob();
+                    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                    previewBlobUrl = URL.createObjectURL(blob);
+                    htmlLivePreview.removeAttribute('srcdoc');
+                    htmlLivePreview.src = previewBlobUrl;
+                } catch (e) {
+                    revokePreviewBlob();
+                    htmlLivePreview.removeAttribute('src');
+                    htmlLivePreview.srcdoc = html;
+                }
+            }
+
+            function openHtmlPreviewWindow() {
+                if (!contentField) {
+                    return;
+                }
+
+                var html = contentField.value || '<!doctype html><title>Preview</title><body><p>Empty</p></body>';
+
+                try {
+                    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                    var url = URL.createObjectURL(blob);
+                    var win = window.open(url, 'sendportal-html-preview');
+                    if (!win) {
+                        window.alert(@json(__('Popup blocked. Allow popups for this site, or use the Preview pane below.')));
+                        URL.revokeObjectURL(url);
+                        return;
+                    }
+                    // Revoke after the new window has had time to load.
+                    window.setTimeout(function () {
+                        URL.revokeObjectURL(url);
+                    }, 60000);
+                } catch (e) {
+                    var fallback = window.open('', 'sendportal-html-preview');
+                    if (!fallback) {
+                        window.alert(@json(__('Popup blocked. Allow popups for this site, or use the Preview pane below.')));
+                        return;
+                    }
+                    fallback.document.open();
+                    fallback.document.write(html);
+                    fallback.document.close();
+                }
             }
 
             function scheduleHtmlPreview() {
@@ -450,12 +509,11 @@
                         unlayer.exportHtml(function (data) {
                             if (data && typeof data.html === 'string') {
                                 contentField.value = data.html;
-                                lastPreviewHtml = null;
-                                refreshHtmlPreview();
+                                refreshHtmlPreview(true);
                             }
                         });
                     } else {
-                        refreshHtmlPreview();
+                        refreshHtmlPreview(true);
                     }
                 }
             }
@@ -481,10 +539,18 @@
                 });
             });
 
+            if (btnHtmlOpenPreview) {
+                btnHtmlOpenPreview.addEventListener('click', function () {
+                    openHtmlPreviewWindow();
+                });
+            }
+
             if (contentField) {
                 contentField.addEventListener('input', scheduleHtmlPreview);
                 contentField.addEventListener('change', scheduleHtmlPreview);
             }
+
+            window.addEventListener('beforeunload', revokePreviewBlob);
 
             var rememberedView = rememberedHtmlView();
             if (rememberedView === 'code' || rememberedView === 'preview' || rememberedView === 'both') {
@@ -606,7 +672,14 @@
                             aiSubject.value = result.data.subject || '';
                         }
                         if (aiPreview) {
-                            aiPreview.srcdoc = lastAiHtml;
+                            try {
+                                var aiBlob = new Blob([lastAiHtml], { type: 'text/html;charset=utf-8' });
+                                aiPreview.removeAttribute('srcdoc');
+                                aiPreview.src = URL.createObjectURL(aiBlob);
+                            } catch (e) {
+                                aiPreview.removeAttribute('src');
+                                aiPreview.srcdoc = lastAiHtml;
+                            }
                         }
                         if (aiResult) {
                             aiResult.hidden = false;
@@ -629,8 +702,7 @@
 
                     setMode('html');
                     contentField.value = lastAiHtml;
-                    lastPreviewHtml = null;
-                    refreshHtmlPreview();
+                    refreshHtmlPreview(true);
                     setAiStatus(@json(__('Inserted into the HTML editor. Review, then save.')), 'ok');
                 });
             }
