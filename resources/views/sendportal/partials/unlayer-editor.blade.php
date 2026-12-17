@@ -51,6 +51,22 @@
             font-size: 0.875rem;
         }
 
+        .html-view-toggle .btn.active {
+            pointer-events: none;
+        }
+
+        #html-live-preview {
+            width: 100%;
+            min-height: 420px;
+            height: 520px;
+            border: 1px solid #ced4da;
+            background: #fff;
+        }
+
+        #html-preview-pane.is-split {
+            margin-top: 0.75rem;
+        }
+
         .editor-mode-note {
             font-size: 0.875rem;
             color: #6c757d;
@@ -188,7 +204,32 @@
 <div class="form-group row form-group-content" id="html-mode-panel" hidden>
     <label for="id-field-content-html" class="control-label col-sm-2">{{ __('Content') }}</label>
     <div class="col-sm-10">
-        <textarea id="id-field-content-html" class="form-control" name="content" cols="50" rows="20">{{ $contentValue }}</textarea>
+        <div class="d-flex flex-wrap align-items-center mb-2" style="gap: 0.5rem;">
+            <div class="btn-group btn-group-sm html-view-toggle" role="group" aria-label="{{ __('HTML view') }}">
+                <button type="button" class="btn btn-outline-secondary" data-html-view="code" id="btn-html-view-code">
+                    {{ __('Code') }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary" data-html-view="preview" id="btn-html-view-preview">
+                    {{ __('Preview') }}
+                </button>
+                <button type="button" class="btn btn-outline-secondary" data-html-view="both" id="btn-html-view-both">
+                    {{ __('Both') }}
+                </button>
+            </div>
+            <span class="editor-mode-note mb-0">{{ __('Live preview updates as you edit (sandboxed).') }}</span>
+        </div>
+
+        <div id="html-code-pane">
+            <textarea id="id-field-content-html" class="form-control" name="content" cols="50" rows="20">{{ $contentValue }}</textarea>
+        </div>
+        <div id="html-preview-pane" hidden>
+            <iframe
+                id="html-live-preview"
+                title="{{ __('HTML mailing preview') }}"
+                sandbox=""
+            ></iframe>
+        </div>
+
         <p class="editor-mode-note mt-2 mb-0">
             {{ __('HTML mode saves the textarea into content only. Existing Unlayer design JSON is left unchanged so you can switch back; it is not updated from pasted HTML.') }}
         </p>
@@ -215,11 +256,21 @@
             var htmlPanel = document.getElementById('html-mode-panel');
             var btnUnlayer = document.getElementById('btn-mode-unlayer');
             var btnHtml = document.getElementById('btn-mode-html');
+            var htmlCodePane = document.getElementById('html-code-pane');
+            var htmlPreviewPane = document.getElementById('html-preview-pane');
+            var htmlLivePreview = document.getElementById('html-live-preview');
+            var btnHtmlViewCode = document.getElementById('btn-html-view-code');
+            var btnHtmlViewPreview = document.getElementById('btn-html-view-preview');
+            var btnHtmlViewBoth = document.getElementById('btn-html-view-both');
             var storageKey = 'sendportal-editor-mode:' + (form && form.getAttribute('action') ? form.getAttribute('action') : window.location.pathname);
+            var htmlViewStorageKey = 'sendportal-html-view:' + (form && form.getAttribute('action') ? form.getAttribute('action') : window.location.pathname);
             var currentMode = null;
+            var currentHtmlView = 'both';
             var unlayerReady = false;
             var unlayerInitialized = false;
             var submitting = false;
+            var previewTimer = null;
+            var lastPreviewHtml = null;
 
             function rememberedMode() {
                 try {
@@ -264,6 +315,77 @@
                     btn.classList.toggle('btn-primary', active);
                     btn.classList.toggle('btn-outline-primary', !active);
                 });
+            }
+
+            function rememberedHtmlView() {
+                try {
+                    return window.localStorage.getItem(htmlViewStorageKey);
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function rememberHtmlView(view) {
+                try {
+                    window.localStorage.setItem(htmlViewStorageKey, view);
+                } catch (e) {
+                    // ignore quota / private mode
+                }
+            }
+
+            function refreshHtmlPreview() {
+                if (!htmlLivePreview || !contentField) {
+                    return;
+                }
+
+                var html = contentField.value || '';
+                if (html === lastPreviewHtml) {
+                    return;
+                }
+
+                lastPreviewHtml = html;
+                htmlLivePreview.srcdoc = html;
+            }
+
+            function scheduleHtmlPreview() {
+                if (previewTimer) {
+                    window.clearTimeout(previewTimer);
+                }
+                previewTimer = window.setTimeout(function () {
+                    previewTimer = null;
+                    refreshHtmlPreview();
+                }, 300);
+            }
+
+            function setHtmlView(view) {
+                if (view !== 'code' && view !== 'preview' && view !== 'both') {
+                    view = 'both';
+                }
+
+                currentHtmlView = view;
+                rememberHtmlView(view);
+
+                [btnHtmlViewCode, btnHtmlViewPreview, btnHtmlViewBoth].forEach(function (btn) {
+                    if (!btn) {
+                        return;
+                    }
+                    var active = btn.getAttribute('data-html-view') === view;
+                    btn.classList.toggle('active', active);
+                    btn.classList.toggle('btn-secondary', active);
+                    btn.classList.toggle('btn-outline-secondary', !active);
+                });
+
+                if (htmlCodePane) {
+                    htmlCodePane.hidden = view === 'preview';
+                }
+                if (htmlPreviewPane) {
+                    htmlPreviewPane.hidden = view === 'code';
+                    htmlPreviewPane.classList.toggle('is-split', view === 'both');
+                }
+
+                if (view !== 'code') {
+                    refreshHtmlPreview();
+                }
             }
 
             function ensureUnlayer() {
@@ -314,6 +436,7 @@
                 } else {
                     unlayerPanel.hidden = true;
                     htmlPanel.hidden = false;
+                    setHtmlView(currentHtmlView);
 
                     // Pull latest HTML from Unlayer into the textarea when leaving Unlayer,
                     // so the paste editor starts from what was on the canvas.
@@ -321,8 +444,12 @@
                         unlayer.exportHtml(function (data) {
                             if (data && typeof data.html === 'string') {
                                 contentField.value = data.html;
+                                lastPreviewHtml = null;
+                                refreshHtmlPreview();
                             }
                         });
+                    } else {
+                        refreshHtmlPreview();
                     }
                 }
             }
@@ -337,6 +464,25 @@
                 btnHtml.addEventListener('click', function () {
                     setMode('html', { fromUnlayer: currentMode === 'unlayer' });
                 });
+            }
+
+            [btnHtmlViewCode, btnHtmlViewPreview, btnHtmlViewBoth].forEach(function (btn) {
+                if (!btn) {
+                    return;
+                }
+                btn.addEventListener('click', function () {
+                    setHtmlView(btn.getAttribute('data-html-view'));
+                });
+            });
+
+            if (contentField) {
+                contentField.addEventListener('input', scheduleHtmlPreview);
+                contentField.addEventListener('change', scheduleHtmlPreview);
+            }
+
+            var rememberedView = rememberedHtmlView();
+            if (rememberedView === 'code' || rememberedView === 'preview' || rememberedView === 'both') {
+                currentHtmlView = rememberedView;
             }
 
             setMode(defaultMode());
@@ -477,6 +623,8 @@
 
                     setMode('html');
                     contentField.value = lastAiHtml;
+                    lastPreviewHtml = null;
+                    refreshHtmlPreview();
                     setAiStatus(@json(__('Inserted into the HTML editor. Review, then save.')), 'ok');
                 });
             }
