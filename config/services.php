@@ -30,4 +30,23 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Anthropic (Claude) — AI mailing generator
+    |--------------------------------------------------------------------------
+    |
+    | Used by the in-app “AI mailing” panel on templates/campaigns.
+    | Put the real key only in .env; never commit it.
+    |
+    */
+
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
+        'version' => env('ANTHROPIC_VERSION', '2023-06-01'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-4-5-20250929'),
+        'max_tokens' => (int) env('ANTHROPIC_MAX_TOKENS', 4096),
+        'timeout' => (int) env('ANTHROPIC_TIMEOUT', 90),
+    ],
+
 ];

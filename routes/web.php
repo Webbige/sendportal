@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\Credits\OverviewController as CreditsOverviewController;
 use App\Http\Controllers\Admin\Credits\PackageController as CreditPackageController;
 use App\Http\Controllers\Admin\Credits\WorkspaceCreditsController;
+use App\Http\Controllers\AiMailing\GenerateMailingController;
 use App\Http\Controllers\Auth\ApiTokenController;
 use App\Http\Controllers\Credits\HistoryController as CreditsHistoryController;
 use App\Http\Middleware\EnsureUserIsAdmin;
@@ -115,6 +116,11 @@ Route::middleware(['auth', 'verified', RequireWorkspace::class])->group(
         Sendportal::webRoutes();
 
         Route::get('credits', CreditsHistoryController::class)->name('credits.history');
+
+        // Claude AI mailing — generate email HTML from a brief (never auto-sends).
+        Route::post('ai-mailing/generate', GenerateMailingController::class)
+            ->middleware('throttle:10,1')
+            ->name('ai-mailing.generate');
     }
 );
 

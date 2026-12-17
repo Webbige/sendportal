@@ -55,8 +55,106 @@
             font-size: 0.875rem;
             color: #6c757d;
         }
+
+        .ai-mailing-panel {
+            border: 1px solid #dee2e6;
+            background: #f8f9fa;
+            padding: 1rem 1.25rem;
+            border-radius: 0.25rem;
+        }
+
+        .ai-mailing-panel .ai-mailing-preview {
+            width: 100%;
+            min-height: 280px;
+            height: 320px;
+            border: 1px solid #ced4da;
+            background: #fff;
+        }
+
+        .ai-mailing-status {
+            font-size: 0.875rem;
+        }
+
+        .ai-mailing-status.is-error {
+            color: #c82333;
+        }
+
+        .ai-mailing-status.is-ok {
+            color: #1e7e34;
+        }
     </style>
 @endpush
+
+<div class="form-group row" id="ai-mailing-row">
+    <label class="control-label col-sm-2">{{ __('AI mailing') }}</label>
+    <div class="col-sm-10">
+        <div class="ai-mailing-panel">
+            <p class="editor-mode-note mb-3">
+                {{ __('Describe the mailing briefly. Claude generates email-safe HTML you can preview and insert. Nothing is sent automatically.') }}
+            </p>
+
+            <div class="form-group mb-3">
+                <label for="ai-mailing-brief" class="sr-only">{{ __('Brief') }}</label>
+                <textarea
+                    id="ai-mailing-brief"
+                    class="form-control"
+                    rows="4"
+                    maxlength="4000"
+                    placeholder="{{ __('e.g. Spring sale for existing customers: 20% off outdoor gear, CTA to shop page, warm friendly tone') }}"
+                ></textarea>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group col-md-4 mb-3">
+                    <label for="ai-mailing-tone" class="small mb-1">{{ __('Tone') }}</label>
+                    <select id="ai-mailing-tone" class="form-control form-control-sm">
+                        <option value="">{{ __('Default') }}</option>
+                        <option value="professional">{{ __('Professional') }}</option>
+                        <option value="friendly">{{ __('Friendly') }}</option>
+                        <option value="urgent">{{ __('Urgent') }}</option>
+                        <option value="playful">{{ __('Playful') }}</option>
+                    </select>
+                </div>
+                <div class="form-group col-md-4 mb-3">
+                    <label for="ai-mailing-language" class="small mb-1">{{ __('Language') }}</label>
+                    <select id="ai-mailing-language" class="form-control form-control-sm">
+                        <option value="en">English</option>
+                        <option value="nl">Nederlands</option>
+                    </select>
+                </div>
+                <div class="form-group col-md-4 mb-3 d-flex align-items-end">
+                    <button type="button" class="btn btn-sm btn-primary" id="ai-mailing-generate">
+                        {{ __('Generate') }}
+                    </button>
+                </div>
+            </div>
+
+            <p id="ai-mailing-status" class="ai-mailing-status mb-2" hidden></p>
+
+            <div id="ai-mailing-result" hidden>
+                <div class="form-group mb-2">
+                    <label for="ai-mailing-subject" class="small mb-1">{{ __('Suggested subject') }}</label>
+                    <input type="text" id="ai-mailing-subject" class="form-control form-control-sm" readonly>
+                </div>
+                <div class="mb-2">
+                    <span class="small text-muted">{{ __('Preview') }}</span>
+                    <iframe id="ai-mailing-preview" class="ai-mailing-preview mt-1" title="{{ __('AI mailing preview') }}" sandbox=""></iframe>
+                </div>
+                <div class="d-flex flex-wrap" style="gap: 0.5rem;">
+                    <button type="button" class="btn btn-sm btn-success" id="ai-mailing-insert">
+                        {{ __('Insert into HTML editor') }}
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="ai-mailing-apply-subject">
+                        {{ __('Apply subject') }}
+                    </button>
+                </div>
+                <p class="editor-mode-note mt-2 mb-0">
+                    {{ __('Insert switches to HTML mode and replaces the content textarea. Review before saving. Unlayer design JSON is left unchanged.') }}
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div class="form-group row">
     <label class="control-label col-sm-2">{{ __('Editor') }}</label>
@@ -243,38 +341,162 @@
 
             setMode(defaultMode());
 
-            if (!form) {
-                return;
+            if (form) {
+                form.addEventListener('submit', function (event) {
+                    if (submitting) {
+                        return;
+                    }
+
+                    // HTML mode: content textarea already has the value; keep design JSON as-is.
+                    if (currentMode !== 'unlayer') {
+                        return;
+                    }
+
+                    if (!projectId || typeof unlayer === 'undefined') {
+                        return;
+                    }
+
+                    event.preventDefault();
+
+                    unlayer.exportHtml(function (data) {
+                        contentField.value = data.html || '';
+                        designField.value = data.design ? JSON.stringify(data.design) : '';
+                        submitting = true;
+
+                        if (typeof form.requestSubmit === 'function') {
+                            form.requestSubmit();
+                        } else {
+                            form.submit();
+                        }
+                    });
+                });
             }
 
-            form.addEventListener('submit', function (event) {
-                if (submitting) {
+            // --- AI mailing panel (generate → preview → insert HTML) ---
+            var aiBrief = document.getElementById('ai-mailing-brief');
+            var aiTone = document.getElementById('ai-mailing-tone');
+            var aiLanguage = document.getElementById('ai-mailing-language');
+            var aiGenerate = document.getElementById('ai-mailing-generate');
+            var aiStatus = document.getElementById('ai-mailing-status');
+            var aiResult = document.getElementById('ai-mailing-result');
+            var aiSubject = document.getElementById('ai-mailing-subject');
+            var aiPreview = document.getElementById('ai-mailing-preview');
+            var aiInsert = document.getElementById('ai-mailing-insert');
+            var aiApplySubject = document.getElementById('ai-mailing-apply-subject');
+            var lastAiHtml = '';
+            var generateUrl = @json(route('ai-mailing.generate'));
+            var csrfToken = @json(csrf_token());
+
+            function setAiStatus(message, kind) {
+                if (!aiStatus) {
                     return;
                 }
-
-                // HTML mode: content textarea already has the value; keep design JSON as-is.
-                if (currentMode !== 'unlayer') {
+                if (!message) {
+                    aiStatus.hidden = true;
+                    aiStatus.textContent = '';
+                    aiStatus.classList.remove('is-error', 'is-ok');
                     return;
                 }
+                aiStatus.hidden = false;
+                aiStatus.textContent = message;
+                aiStatus.classList.toggle('is-error', kind === 'error');
+                aiStatus.classList.toggle('is-ok', kind === 'ok');
+            }
 
-                if (!projectId || typeof unlayer === 'undefined') {
-                    return;
-                }
+            function campaignSubjectField() {
+                return document.querySelector('input[name="subject"]');
+            }
 
-                event.preventDefault();
-
-                unlayer.exportHtml(function (data) {
-                    contentField.value = data.html || '';
-                    designField.value = data.design ? JSON.stringify(data.design) : '';
-                    submitting = true;
-
-                    if (typeof form.requestSubmit === 'function') {
-                        form.requestSubmit();
-                    } else {
-                        form.submit();
+            if (aiGenerate) {
+                aiGenerate.addEventListener('click', function () {
+                    var brief = aiBrief ? aiBrief.value.trim() : '';
+                    if (brief.length < 10) {
+                        setAiStatus(@json(__('Enter a brief of at least 10 characters.')), 'error');
+                        return;
                     }
+
+                    aiGenerate.disabled = true;
+                    setAiStatus(@json(__('Generating with Claude…')), null);
+                    if (aiResult) {
+                        aiResult.hidden = true;
+                    }
+
+                    fetch(generateUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            brief: brief,
+                            tone: aiTone ? aiTone.value : '',
+                            language: aiLanguage ? aiLanguage.value : 'en'
+                        })
+                    }).then(function (response) {
+                        return response.json().then(function (data) {
+                            return { ok: response.ok, status: response.status, data: data };
+                        });
+                    }).then(function (result) {
+                        if (!result.ok) {
+                            var msg = (result.data && result.data.message)
+                                ? result.data.message
+                                : (result.data && result.data.errors && result.data.errors.brief)
+                                    ? result.data.errors.brief[0]
+                                    : @json(__('Generation failed.'));
+                            setAiStatus(msg, 'error');
+                            return;
+                        }
+
+                        lastAiHtml = result.data.html || '';
+                        if (aiSubject) {
+                            aiSubject.value = result.data.subject || '';
+                        }
+                        if (aiPreview) {
+                            aiPreview.srcdoc = lastAiHtml;
+                        }
+                        if (aiResult) {
+                            aiResult.hidden = false;
+                        }
+                        setAiStatus(@json(__('Preview ready. Insert when it looks good.')), 'ok');
+                    }).catch(function () {
+                        setAiStatus(@json(__('Network error while generating.')), 'error');
+                    }).finally(function () {
+                        aiGenerate.disabled = false;
+                    });
                 });
-            });
+            }
+
+            if (aiInsert) {
+                aiInsert.addEventListener('click', function () {
+                    if (!lastAiHtml || !contentField) {
+                        setAiStatus(@json(__('Nothing to insert yet. Generate first.')), 'error');
+                        return;
+                    }
+
+                    setMode('html');
+                    contentField.value = lastAiHtml;
+                    setAiStatus(@json(__('Inserted into the HTML editor. Review, then save.')), 'ok');
+                });
+            }
+
+            if (aiApplySubject) {
+                aiApplySubject.addEventListener('click', function () {
+                    var subjectInput = campaignSubjectField();
+                    var suggested = aiSubject ? aiSubject.value.trim() : '';
+                    if (!subjectInput) {
+                        setAiStatus(@json(__('No subject field on this form (templates have none).')), 'error');
+                        return;
+                    }
+                    if (!suggested) {
+                        setAiStatus(@json(__('No suggested subject yet.')), 'error');
+                        return;
+                    }
+                    subjectInput.value = suggested;
+                    setAiStatus(@json(__('Subject applied.')), 'ok');
+                });
+            }
         })();
     </script>
 @endpush
