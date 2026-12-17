@@ -154,7 +154,8 @@
                 </div>
                 <div class="mb-2">
                     <span class="small text-muted">{{ __('Preview') }}</span>
-                    <iframe id="ai-mailing-preview" class="ai-mailing-preview mt-1" title="{{ __('AI mailing preview') }}" sandbox=""></iframe>
+                    {{-- allow-same-origin: opaque unique-origin sandboxes blank some email HTML (CSS/images); scripts stay blocked --}}
+                    <iframe id="ai-mailing-preview" class="ai-mailing-preview mt-1" title="{{ __('AI mailing preview') }}" sandbox="allow-same-origin"></iframe>
                 </div>
                 <div class="d-flex flex-wrap" style="gap: 0.5rem;">
                     <button type="button" class="btn btn-sm btn-success" id="ai-mailing-insert">
@@ -223,10 +224,15 @@
             <textarea id="id-field-content-html" class="form-control" name="content" cols="50" rows="20">{{ $contentValue }}</textarea>
         </div>
         <div id="html-preview-pane" hidden>
+            {{--
+              Empty sandbox (unique opaque origin) leaves many real email HTMLs blank in Chrome
+              (external fonts/images + styled layout). allow-same-origin without allow-scripts
+              keeps script execution blocked while CSS/style tags and images render.
+            --}}
             <iframe
                 id="html-live-preview"
                 title="{{ __('HTML mailing preview') }}"
-                sandbox=""
+                sandbox="allow-same-origin"
             ></iframe>
         </div>
 
