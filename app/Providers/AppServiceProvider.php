@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\AiMailing\Models\AiSkill;
 use App\Credits\Observers\CampaignCreditObserver;
 use App\Credits\Observers\MessageCreditObserver;
 use App\Credits\Services\CreditQuotaService;
@@ -13,6 +14,7 @@ use App\Livewire\Setup;
 use App\Models\ApiToken;
 use App\Models\User;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
@@ -61,6 +63,25 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $view->with('creditAvailable', $available);
+        });
+
+        View::composer('sendportal::partials.unlayer-editor', function ($view) {
+            $skills = collect();
+            $defaultId = null;
+
+            if (Schema::hasTable('ai_skills')) {
+                $skills = AiSkill::query()
+                    ->orderByDesc('is_default')
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'is_default']);
+
+                $defaultId = $skills->firstWhere('is_default', true)?->id;
+            }
+
+            $view->with([
+                'aiSkills' => $skills,
+                'aiSkillsDefaultId' => $defaultId,
+            ]);
         });
 
         Sendportal::setCurrentWorkspaceIdResolver(
