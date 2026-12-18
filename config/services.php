@@ -43,10 +43,16 @@ return [
     'anthropic' => [
         'api_key' => env('ANTHROPIC_API_KEY'),
         'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
+        // Skills / Messages with container.skills work without a beta header (GA).
+        // Keep ANTHROPIC_VERSION current if Anthropic requires a newer date string.
         'version' => env('ANTHROPIC_VERSION', '2023-06-01'),
         'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-4-5-20250929'),
         'max_tokens' => (int) env('ANTHROPIC_MAX_TOKENS', 4096),
         'timeout' => (int) env('ANTHROPIC_TIMEOUT', 90),
+        // Server tool used when a Skill is selected (required by Skills on Messages API).
+        'code_execution_tool' => env('ANTHROPIC_CODE_EXECUTION_TOOL', 'code_execution_20250825'),
+        // Optional legacy beta (e.g. skills-2025-10-02). Leave empty for GA shapes.
+        'skills_beta' => env('ANTHROPIC_SKILLS_BETA'),
     ],
 
 ];

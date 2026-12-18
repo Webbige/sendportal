@@ -136,7 +136,7 @@
             </div>
 
             <div class="form-row">
-                <div class="form-group col-md-4 mb-3">
+                <div class="form-group col-md-3 mb-3">
                     <label for="ai-mailing-tone" class="small mb-1">{{ __('Tone') }}</label>
                     <select id="ai-mailing-tone" class="form-control form-control-sm">
                         <option value="">{{ __('Default') }}</option>
@@ -146,14 +146,26 @@
                         <option value="playful">{{ __('Playful') }}</option>
                     </select>
                 </div>
-                <div class="form-group col-md-4 mb-3">
+                <div class="form-group col-md-3 mb-3">
                     <label for="ai-mailing-language" class="small mb-1">{{ __('Language') }}</label>
                     <select id="ai-mailing-language" class="form-control form-control-sm">
                         <option value="en">English</option>
                         <option value="nl">Nederlands</option>
                     </select>
                 </div>
-                <div class="form-group col-md-4 mb-3 d-flex align-items-end">
+                <div class="form-group col-md-3 mb-3">
+                    <label for="ai-mailing-skill" class="small mb-1">{{ __('Skill') }}</label>
+                    <select id="ai-mailing-skill" class="form-control form-control-sm">
+                        <option value="">{{ __('None (prompt only)') }}</option>
+                        @foreach (($aiSkills ?? collect()) as $aiSkill)
+                            <option
+                                value="{{ $aiSkill->id }}"
+                                @selected(($aiSkillsDefaultId ?? null) === $aiSkill->id)
+                            >{{ $aiSkill->name }}@if($aiSkill->is_default) ({{ __('default') }})@endif</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="form-group col-md-3 mb-3 d-flex align-items-end">
                     <button type="button" class="btn btn-sm btn-primary" id="ai-mailing-generate">
                         {{ __('Generate') }}
                     </button>
@@ -635,6 +647,7 @@
             var aiBrief = document.getElementById('ai-mailing-brief');
             var aiTone = document.getElementById('ai-mailing-tone');
             var aiLanguage = document.getElementById('ai-mailing-language');
+            var aiSkill = document.getElementById('ai-mailing-skill');
             var aiGenerate = document.getElementById('ai-mailing-generate');
             var aiStatus = document.getElementById('ai-mailing-status');
             var aiResult = document.getElementById('ai-mailing-result');
@@ -691,7 +704,8 @@
                         body: JSON.stringify({
                             brief: brief,
                             tone: aiTone ? aiTone.value : '',
-                            language: aiLanguage ? aiLanguage.value : 'en'
+                            language: aiLanguage ? aiLanguage.value : 'en',
+                            skill_id: aiSkill && aiSkill.value ? parseInt(aiSkill.value, 10) : null
                         })
                     }).then(function (response) {
                         return response.json().then(function (data) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\AiMailing;
 
+use App\AiMailing\Models\AiSkill;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\Test;
@@ -62,9 +63,68 @@ class GenerateMailingTest extends TestCase
         $this->assertStringNotContainsString('<script', strtolower((string) $response->json('html')));
 
         Http::assertSent(function ($request) {
+            $data = $request->data();
+
             return $request->hasHeader('x-api-key', 'test-key-not-real')
                 && $request->url() === 'https://api.anthropic.test/v1/messages'
-                && ($request['model'] ?? null) === 'claude-test';
+                && ($data['model'] ?? null) === 'claude-test'
+                && ! array_key_exists('container', $data)
+                && ! array_key_exists('tools', $data);
+        });
+    }
+
+    #[Test]
+    public function selected_skill_is_sent_via_container_and_code_execution(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+            'services.anthropic.model' => 'claude-test',
+            'services.anthropic.code_execution_tool' => 'code_execution_20250825',
+        ]);
+
+        $skill = AiSkill::query()->create([
+            'name' => 'Wim skill',
+            'anthropic_skill_id' => 'skill_01AbCdEfGhIjKlMnOpQrStUv',
+            'version' => 'latest',
+            'is_default' => true,
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => json_encode([
+                            'subject' => 'Skill subject',
+                            'html' => '<html><body><table><tr><td>Skill HTML</td></tr></table></body></html>',
+                        ], JSON_THROW_ON_ERROR),
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'Spring sale newsletter for outdoor gear customers with 20% off.',
+            'language' => 'en',
+            'skill_id' => $skill->id,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('subject', 'Skill subject');
+
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return $request->url() === 'https://api.anthropic.test/v1/messages'
+                && ($data['container']['skills'][0]['type'] ?? null) === 'custom'
+                && ($data['container']['skills'][0]['skill_id'] ?? null) === 'skill_01AbCdEfGhIjKlMnOpQrStUv'
+                && ($data['container']['skills'][0]['version'] ?? null) === 'latest'
+                && ($data['tools'][0]['type'] ?? null) === 'code_execution_20250825'
+                && ($data['tools'][0]['name'] ?? null) === 'code_execution';
         });
     }
 

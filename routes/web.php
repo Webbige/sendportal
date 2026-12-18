@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AiSkills\AiSkillController;
 use App\Http\Controllers\Admin\Credits\OverviewController as CreditsOverviewController;
 use App\Http\Controllers\Admin\Credits\PackageController as CreditPackageController;
 use App\Http\Controllers\Admin\Credits\WorkspaceCreditsController;
@@ -140,6 +141,18 @@ Route::middleware(['auth', 'verified', EnsureUserIsAdmin::class])
         $router->get('workspaces/{workspace}', [WorkspaceCreditsController::class, 'show'])->name('show');
         $router->post('workspaces/{workspace}/packages', [WorkspaceCreditsController::class, 'assignPackage'])->name('assign-package');
         $router->post('workspaces/{workspace}/adjustments', [WorkspaceCreditsController::class, 'adjust'])->name('adjust');
+    });
+
+Route::middleware(['auth', 'verified', EnsureUserIsAdmin::class])
+    ->prefix('admin/ai-skills')
+    ->name('admin.ai-skills.')
+    ->group(static function (Router $router) {
+        $router->get('/', [AiSkillController::class, 'index'])->name('index');
+        $router->get('create', [AiSkillController::class, 'create'])->name('create');
+        $router->post('/', [AiSkillController::class, 'store'])->name('store');
+        $router->get('{aiSkill}/edit', [AiSkillController::class, 'edit'])->name('edit');
+        $router->put('{aiSkill}', [AiSkillController::class, 'update'])->name('update');
+        $router->delete('{aiSkill}', [AiSkillController::class, 'destroy'])->name('destroy');
     });
 
 Sendportal::publicWebRoutes();

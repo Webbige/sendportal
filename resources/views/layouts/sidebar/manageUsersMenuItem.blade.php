@@ -19,5 +19,10 @@
                 <i class="fa-fw fas fa-shield-alt mr-2"></i><span>{{ __('Credits admin') }}</span>
             </a>
         </li>
+        <li class="nav-item {{ request()->is('admin/ai-skills*') ? 'active' : '' }}">
+            <a class="nav-link" href="{{ route('admin.ai-skills.index') }}">
+                <i class="fa-fw fas fa-magic mr-2"></i><span>{{ __('AI skills') }}</span>
+            </a>
+        </li>
     @endif
 @endauth

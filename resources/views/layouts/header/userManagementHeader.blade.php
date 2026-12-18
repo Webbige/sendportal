@@ -62,6 +62,8 @@
                     <div class="dropdown-divider"></div>
                     <a class="dropdown-item px-3" href="{{ route('admin.credits.overview') }}"><i
                                 class="fas fa-shield-alt mr-2 color-gray-300"></i>{{ __('Credits admin') }}</a>
+                    <a class="dropdown-item px-3" href="{{ route('admin.ai-skills.index') }}"><i
+                                class="fas fa-magic mr-2 color-gray-300"></i>{{ __('AI skills') }}</a>
                 @endif
 
                 <div class="dropdown-divider"></div>
