@@ -36,18 +36,18 @@
                     </div>
 
                     {{--
-                      Do not put merged HTML in a Blade srcdoc="{{ }}" attribute:
-                      large email docs (quotes, entities) often render blank.
-                      Load via JS srcdoc / blob instead (same approach as the editor).
+                      Load preview from a same-origin HTML route. Blade srcdoc="{{ }}" and
+                      client-side blob/srcdoc injection are unreliable for full email docs.
                     --}}
                     <div style="border: 1px solid #ddd; height: 600px">
                         <iframe
                             id="js-template-iframe"
                             class="embed-responsive-item"
                             frameborder="0"
-                            style="height: 100%; width: 100%"
+                            style="height: 100%; width: 100%; background: #fff"
                             title="{{ __('Campaign preview') }}"
                             referrerpolicy="no-referrer"
+                            src="{{ route('campaigns.preview-html', $campaign->id) }}"
                         ></iframe>
                     </div>
                     @if (! filled($campaign->merged_content))
@@ -171,31 +171,6 @@
 @push('js')
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script>
-        (function () {
-            var html = @json($campaign->merged_content ?? '');
-            var iframe = document.getElementById('js-template-iframe');
-            if (!iframe) {
-                return;
-            }
-
-            if (!html) {
-                iframe.srcdoc = '<!doctype html><body style="font-family:sans-serif;padding:1rem;color:#c82333"><p>{{ __('No HTML content saved for this campaign.') }}</p></body>';
-                return;
-            }
-
-            try {
-                iframe.removeAttribute('src');
-                iframe.srcdoc = html;
-            } catch (e) {
-                try {
-                    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-                    iframe.src = URL.createObjectURL(blob);
-                } catch (e2) {
-                    iframe.srcdoc = '<!doctype html><body style="font-family:sans-serif;padding:1rem"><p>{{ __('Could not render preview.') }}</p></body>';
-                }
-            }
-        })();
-
         var target = $('.tags-container');
         $('#id-field-recipients').change(function() {
             if (this.value == 'send_to_all') {

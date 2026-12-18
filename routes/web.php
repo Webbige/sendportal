@@ -5,6 +5,8 @@ use App\Http\Controllers\Admin\Credits\OverviewController as CreditsOverviewCont
 use App\Http\Controllers\Admin\Credits\PackageController as CreditPackageController;
 use App\Http\Controllers\Admin\Credits\WorkspaceCreditsController;
 use App\Http\Controllers\AiMailing\GenerateMailingController;
+use App\Http\Controllers\AiMailing\PreviewHtmlController;
+use App\Http\Controllers\Campaigns\CampaignPreviewHtmlController;
 use App\Http\Controllers\Auth\ApiTokenController;
 use App\Http\Controllers\Credits\HistoryController as CreditsHistoryController;
 use App\Http\Middleware\EnsureUserIsAdmin;
@@ -122,6 +124,14 @@ Route::middleware(['auth', 'verified', RequireWorkspace::class])->group(
         Route::post('ai-mailing/generate', GenerateMailingController::class)
             ->middleware('throttle:10,1')
             ->name('ai-mailing.generate');
+
+        // Same-origin HTML documents for reliable preview iframes / popups.
+        Route::post('ai-mailing/preview-html', PreviewHtmlController::class)
+            ->middleware('throttle:30,1')
+            ->name('ai-mailing.preview-html');
+
+        Route::get('campaigns/{id}/preview-html', CampaignPreviewHtmlController::class)
+            ->name('campaigns.preview-html');
     }
 );
 

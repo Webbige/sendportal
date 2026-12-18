@@ -246,7 +246,7 @@
             <button type="button" class="btn btn-sm btn-outline-primary" id="btn-html-open-preview">
                 {{ __('Open in new window') }}
             </button>
-            <span class="editor-mode-note mb-0" data-html-preview-build="v5-write-preview">{{ __('Live preview — updates as you type. If empty, use Open in new window.') }}</span>
+            <span class="editor-mode-note mb-0" data-html-preview-build="v6-preview-route">{{ __('Live preview — updates as you type. If empty, use Open in new window.') }}</span>
         </div>
 
         <div id="html-code-pane">
@@ -444,29 +444,33 @@
                     return;
                 }
 
-                var html = contentField.value || '<!doctype html><title>Preview</title><body><p>Empty</p></body>';
-
-                // Open about:blank on the user gesture, then document.write.
-                // window.open(blob:) is blank/unreliable in Safari/Chrome with named windows
-                // and after blob URL revoke — do not use blob URLs for the popup path.
-                var win = window.open('about:blank', 'sendportal-html-preview');
-                if (!win) {
-                    window.alert(@json(__('Popup blocked. Allow popups for this site, or use the Preview pane below.')));
+                var html = contentField.value || '';
+                if (!html.trim()) {
+                    window.alert(@json(__('Nothing to preview — the HTML editor is empty.')));
                     return;
                 }
 
-                try {
-                    win.document.open();
-                    win.document.write(html);
-                    win.document.close();
-                    try {
-                        win.focus();
-                    } catch (e) {
-                        // ignore
-                    }
-                } catch (e) {
-                    window.alert(@json(__('Could not write preview into the new window. Use the Preview pane below.')));
-                }
+                // Same-origin POST → new tab. More reliable than blob:/about:blank+document.write.
+                var form = document.createElement('form');
+                form.method = 'POST';
+                form.action = previewHtmlUrl;
+                form.target = '_blank';
+                form.style.display = 'none';
+
+                var token = document.createElement('input');
+                token.type = 'hidden';
+                token.name = '_token';
+                token.value = csrfToken;
+                form.appendChild(token);
+
+                var field = document.createElement('textarea');
+                field.name = 'html';
+                field.value = html;
+                form.appendChild(field);
+
+                document.body.appendChild(form);
+                form.submit();
+                document.body.removeChild(form);
             }
 
             function scheduleHtmlPreview() {
@@ -639,7 +643,11 @@
                     }
 
                     // HTML mode: content textarea already has the value; keep design JSON as-is.
+                    // Never let an empty Unlayer canvas overwrite pasted/AI HTML on save.
                     if (currentMode !== 'unlayer') {
+                        if (modeField) {
+                            modeField.value = 'html';
+                        }
                         return;
                     }
 
@@ -650,7 +658,26 @@
                     event.preventDefault();
 
                     unlayer.exportHtml(function (data) {
-                        contentField.value = data.html || '';
+                        var exported = (data && typeof data.html === 'string') ? data.html : '';
+                        var existing = (contentField.value || '').trim();
+                        var exportedLooksEmpty = !exported.trim()
+                            || (exported.indexOf('u_body') !== -1 && exported.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().length < 80);
+
+                        // Protect AI/pasted HTML if Unlayer export is an empty stub.
+                        if (existing && exportedLooksEmpty && !hasDesign) {
+                            if (modeField) {
+                                modeField.value = 'html';
+                            }
+                            submitting = true;
+                            if (typeof form.requestSubmit === 'function') {
+                                form.requestSubmit();
+                            } else {
+                                form.submit();
+                            }
+                            return;
+                        }
+
+                        contentField.value = exported;
                         designField.value = data.design ? JSON.stringify(data.design) : '';
                         submitting = true;
 
@@ -677,6 +704,7 @@
             var aiApplySubject = document.getElementById('ai-mailing-apply-subject');
             var lastAiHtml = '';
             var generateUrl = @json(route('ai-mailing.generate'));
+            var previewHtmlUrl = @json(route('ai-mailing.preview-html'));
             var csrfToken = @json(csrf_token());
 
             function setAiStatus(message, kind) {
