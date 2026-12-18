@@ -86,8 +86,20 @@
     "CSV format": "CSV-formaat",
     "Format your CSV the same way as the example below (with the first title row). Use the ID or email columns if you want to update a Subscriber instead of creating it.": "Formatteer je CSV zoals het voorbeeld hieronder (met een titelrij). Gebruik de kolommen ID of e-mail om een bestaande abonnee bij te werken.",
     "File": "Bestand",
-    "Tags": "Tags",
     "Upload": "Uploaden",
     "The provided file contains errors": "Het geüploade bestand bevat fouten",
-    "The uploaded file is not valid": "Het geüploade bestand is niet geldig"
+    "The uploaded file is not valid": "Het geüploade bestand is niet geldig",
+    "Tags": "Lijsten",
+    "New Tag": "Maak lijst",
+    "Create Tag": "Lijst aanmaken",
+    "Edit Tag": "Lijst bewerken",
+    "Tag Name": "Lijstnaam",
+    "Select Tags": "Selecteer lijsten",
+    "You have not created any tags.": "Je hebt nog geen lijsten aangemaakt.",
+    "One or more of the tags is invalid.": "Een of meer lijsten zijn ongeldig.",
+    "Close": "Sluiten",
+    "Create Subscriber": "Abonnee toevoegen",
+    "Edit Subscriber": "Abonnee bewerken",
+    "New Subscriber": "Nieuwe abonnee",
+    "Subscribers": "Abonnees"
 }
