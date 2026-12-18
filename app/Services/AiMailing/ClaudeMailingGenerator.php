@@ -48,6 +48,12 @@ class ClaudeMailingGenerator
             ? (int) config('services.anthropic.skill_timeout', 300)
             : (int) config('services.anthropic.timeout', 90);
 
+        // Avoid PHP/cURL cutting the Anthropic call before Laravel's Http timeout.
+        $phpBudget = max(120, $timeout + 60);
+        @set_time_limit($phpBudget);
+        @ini_set('max_execution_time', (string) $phpBudget);
+        @ini_set('default_socket_timeout', (string) $phpBudget);
+
         $payload = [
             'model' => config('services.anthropic.model'),
             'max_tokens' => max(256, $maxTokens),
@@ -83,6 +89,7 @@ class ClaudeMailingGenerator
 
         try {
             $response = Http::baseUrl($baseUrl)
+                ->connectTimeout(30)
                 ->timeout(max(30, $timeout))
                 ->acceptJson()
                 ->withHeaders($this->requestHeaders($apiKey, $usingSkill))

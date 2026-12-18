@@ -17,6 +17,11 @@ class GenerateMailingController extends Controller
         GenerateMailingRequest $request,
         ClaudeMailingGenerator $generator
     ): JsonResponse {
+        // Skill generate can exceed default PHP request budgets on Herd/nginx.
+        @set_time_limit(360);
+        @ini_set('max_execution_time', '360');
+        @ini_set('default_socket_timeout', '360');
+
         try {
             $result = $generator->generate($request->mailingInput());
         } catch (RuntimeException $e) {

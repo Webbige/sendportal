@@ -688,10 +688,23 @@
                     }
 
                     aiGenerate.disabled = true;
-                    setAiStatus(@json(__('Generating with Claude…')), null);
+                    var usingSkill = !!(aiSkill && aiSkill.value);
+                    setAiStatus(
+                        usingSkill
+                            ? @json(__('Generating with Claude skill… this can take 1–3 minutes. Keep this tab open.'))
+                            : @json(__('Generating with Claude…')),
+                        null
+                    );
                     if (aiResult) {
                         aiResult.hidden = true;
                     }
+
+                    var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                    // Browser-side ceiling above nginx/PHP skill budget (~360s).
+                    var fetchTimeoutMs = usingSkill ? 390000 : 120000;
+                    var timeoutId = controller ? setTimeout(function () {
+                        controller.abort();
+                    }, fetchTimeoutMs) : null;
 
                     fetch(generateUrl, {
                         method: 'POST',
@@ -706,9 +719,26 @@
                             tone: aiTone ? aiTone.value : '',
                             language: aiLanguage ? aiLanguage.value : 'en',
                             skill_id: aiSkill && aiSkill.value ? parseInt(aiSkill.value, 10) : null
-                        })
+                        }),
+                        signal: controller ? controller.signal : undefined
                     }).then(function (response) {
-                        return response.json().then(function (data) {
+                        return response.text().then(function (raw) {
+                            var data = null;
+                            if (raw) {
+                                try {
+                                    data = JSON.parse(raw);
+                                } catch (parseErr) {
+                                    data = null;
+                                }
+                            }
+
+                            if (!data) {
+                                var gatewayHint = (response.status === 504 || response.status === 502 || response.status === 408)
+                                    ? @json(__('Gateway/proxy timed out while waiting for Claude. Wait a moment and try again.'))
+                                    : (@json(__('Server returned a non-JSON response')) + ' (HTTP ' + String(response.status || '?') + ').');
+                                throw new Error(gatewayHint);
+                            }
+
                             return { ok: response.ok, status: response.status, data: data };
                         });
                     }).then(function (result) {
@@ -740,9 +770,20 @@
                             aiResult.hidden = false;
                         }
                         setAiStatus(@json(__('Preview ready. Insert when it looks good.')), 'ok');
-                    }).catch(function () {
-                        setAiStatus(@json(__('Network error while generating.')), 'error');
+                    }).catch(function (err) {
+                        var message;
+                        if (err && err.name === 'AbortError') {
+                            message = @json(__('Request timed out while generating. Skill runs can take a few minutes — try again.'));
+                        } else if (err && err.message) {
+                            message = err.message;
+                        } else {
+                            message = @json(__('Network error while generating. If you used a skill, wait and retry — long runs can hit proxy timeouts.'));
+                        }
+                        setAiStatus(message, 'error');
                     }).finally(function () {
+                        if (timeoutId) {
+                            clearTimeout(timeoutId);
+                        }
                         aiGenerate.disabled = false;
                     });
                 });
