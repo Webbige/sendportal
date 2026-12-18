@@ -17,10 +17,14 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Sendportal\Base\Facades\Sendportal;
 
+// Registration routes are needed for invitees even when public signup is off.
+$authRegistrationEnabled = (bool) config('sendportal-host.auth.register', false)
+    || (bool) config('sendportal-host.auth.invite', false);
+
 Auth::routes(
     [
-        'verify' => config('sendportal-host.auth.register', false),
-        'register' => config('sendportal-host.auth.register', false),
+        'verify' => $authRegistrationEnabled,
+        'register' => $authRegistrationEnabled,
         'reset' => config('sendportal-host.auth.password_reset'),
     ]
 );

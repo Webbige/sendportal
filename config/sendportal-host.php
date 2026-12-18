@@ -26,7 +26,11 @@ return [
     |
     */
     'auth' => [
+        // Open public signup (anyone can create an account + new workspace).
         'register' => env('SENDPORTAL_REGISTER', false),
+        // Workspace owners can invite members. Invitees still use /register?invitation=…
+        // but the public “Register” link stays hidden unless register is also true.
+        'invite' => env('SENDPORTAL_INVITE', true),
         'password_reset' => env('SENDPORTAL_PASSWORD_RESET', true),
     ],
 
