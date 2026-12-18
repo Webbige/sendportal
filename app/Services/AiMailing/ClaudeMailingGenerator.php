@@ -40,10 +40,18 @@ class ClaudeMailingGenerator
             throw new RuntimeException(__('Invalid AI skill selection.'));
         }
 
+        $usingSkill = $skill instanceof AiSkill;
+        $maxTokens = $usingSkill
+            ? (int) config('services.anthropic.skill_max_tokens', 16000)
+            : (int) config('services.anthropic.max_tokens', 4096);
+        $timeout = $usingSkill
+            ? (int) config('services.anthropic.skill_timeout', 300)
+            : (int) config('services.anthropic.timeout', 90);
+
         $payload = [
             'model' => config('services.anthropic.model'),
-            'max_tokens' => (int) config('services.anthropic.max_tokens', 4096),
-            'system' => $this->systemPrompt($skill !== null),
+            'max_tokens' => max(256, $maxTokens),
+            'system' => $this->systemPrompt($usingSkill),
             'messages' => [
                 [
                     'role' => 'user',
@@ -54,7 +62,7 @@ class ClaudeMailingGenerator
 
         // When a skill is selected: Messages API container.skills + code_execution tool.
         // With no skill, keep prompt-only behavior (PR #5).
-        if ($skill instanceof AiSkill) {
+        if ($usingSkill) {
             $payload['container'] = [
                 'skills' => [
                     $skill->toContainerSkill(),
@@ -75,9 +83,9 @@ class ClaudeMailingGenerator
 
         try {
             $response = Http::baseUrl($baseUrl)
-                ->timeout((int) config('services.anthropic.timeout', 90))
+                ->timeout(max(30, $timeout))
                 ->acceptJson()
-                ->withHeaders($this->requestHeaders($apiKey, $skill !== null))
+                ->withHeaders($this->requestHeaders($apiKey, $usingSkill))
                 ->post('/v1/messages', $payload)
                 ->throw();
         } catch (ConnectionException $e) {
@@ -115,8 +123,8 @@ class ClaudeMailingGenerator
             );
         }
 
-        $text = $this->extractText($response->json());
-        $parsed = $this->parseJsonPayload($text);
+        $body = $response->json();
+        $parsed = $this->parseResponseContent($body, $apiKey, $baseUrl);
 
         $html = $this->sanitizeEmailHtml((string) ($parsed['html'] ?? ''));
         $subject = trim((string) ($parsed['subject'] ?? ''));
@@ -133,6 +141,192 @@ class ClaudeMailingGenerator
             'subject' => Str::limit($subject, 200, ''),
             'html' => $html,
         ];
+    }
+
+    /**
+     * Pull mailing JSON/HTML from final text and/or skill tool stdout / file outputs.
+     *
+     * @param  mixed  $body
+     * @return array{subject?: string, html?: string}
+     */
+    private function parseResponseContent($body, string $apiKey, string $baseUrl): array
+    {
+        $candidates = $this->extractPayloadCandidates($body, $apiKey, $baseUrl);
+
+        foreach ($candidates as $candidate) {
+            try {
+                $parsed = $this->parseJsonPayload($candidate);
+            } catch (RuntimeException) {
+                continue;
+            }
+
+            if (trim((string) ($parsed['html'] ?? '')) !== '') {
+                return $parsed;
+            }
+        }
+
+        $stop = is_array($body) ? (string) ($body['stop_reason'] ?? '') : '';
+
+        if ($stop === 'max_tokens') {
+            throw new RuntimeException(
+                __('Claude ran out of tokens while using the skill (no finished HTML). Try again — skill runs need a higher token budget.')
+            );
+        }
+
+        throw new RuntimeException(__('Could not parse Claude response. Try again.'));
+    }
+
+    /**
+     * Prefer later blocks (final answer / last tool stdout) over early narration.
+     *
+     * @param  mixed  $body
+     * @return list<string>
+     */
+    private function extractPayloadCandidates($body, string $apiKey, string $baseUrl): array
+    {
+        if (! is_array($body)) {
+            return [];
+        }
+
+        $parts = $body['content'] ?? [];
+        if (! is_array($parts)) {
+            return [];
+        }
+
+        $candidates = [];
+
+        foreach ($parts as $part) {
+            if (! is_array($part)) {
+                continue;
+            }
+
+            $type = (string) ($part['type'] ?? '');
+
+            if ($type === 'text' && isset($part['text'])) {
+                $text = trim((string) $part['text']);
+                if ($text !== '') {
+                    $candidates[] = $text;
+                }
+            }
+
+            // Skill code_execution / bash tool stdout often holds the final JSON.
+            if (
+                $type === 'bash_code_execution_tool_result'
+                || $type === 'code_execution_tool_result'
+                || str_ends_with($type, '_tool_result')
+            ) {
+                foreach ($this->toolResultStrings($part) as $toolText) {
+                    $candidates[] = $toolText;
+                }
+            }
+
+            // File attachments from the container (download content when present).
+            $fileId = $this->findFileId($part);
+            if ($fileId !== null) {
+                $downloaded = $this->downloadAnthropicFile($baseUrl, $apiKey, $fileId);
+                if ($downloaded !== '') {
+                    $candidates[] = $downloaded;
+                }
+            }
+        }
+
+        // Newest first so final text / last stdout win over "Ik lees eerst…".
+        return array_values(array_reverse(array_values(array_unique($candidates))));
+    }
+
+    /**
+     * @param  array<string, mixed>  $part
+     * @return list<string>
+     */
+    private function toolResultStrings(array $part): array
+    {
+        $out = [];
+        $content = $part['content'] ?? null;
+
+        if (is_string($content) && trim($content) !== '') {
+            $out[] = trim($content);
+        }
+
+        if (is_array($content)) {
+            foreach (['stdout', 'stderr', 'text', 'output'] as $key) {
+                if (! empty($content[$key]) && is_string($content[$key])) {
+                    $out[] = trim($content[$key]);
+                }
+            }
+
+            // Nested content arrays (files / text items).
+            if (isset($content['content']) && is_array($content['content'])) {
+                foreach ($content['content'] as $nested) {
+                    if (! is_array($nested)) {
+                        continue;
+                    }
+                    if (($nested['type'] ?? null) === 'text' && isset($nested['text'])) {
+                        $out[] = trim((string) $nested['text']);
+                    }
+                    if (isset($nested['stdout']) && is_string($nested['stdout'])) {
+                        $out[] = trim($nested['stdout']);
+                    }
+                }
+            }
+        }
+
+        return array_values(array_filter($out, static fn (string $s): bool => $s !== ''));
+    }
+
+    /**
+     * @param  array<string, mixed>  $part
+     */
+    private function findFileId(array $part): ?string
+    {
+        foreach (['file_id', 'fileId'] as $key) {
+            if (! empty($part[$key]) && is_string($part[$key])) {
+                return $part[$key];
+            }
+        }
+
+        $content = $part['content'] ?? null;
+        if (is_array($content)) {
+            if (! empty($content['file_id']) && is_string($content['file_id'])) {
+                return $content['file_id'];
+            }
+            if (isset($content['content']) && is_array($content['content'])) {
+                foreach ($content['content'] as $nested) {
+                    if (is_array($nested) && ! empty($nested['file_id']) && is_string($nested['file_id'])) {
+                        return $nested['file_id'];
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function downloadAnthropicFile(string $baseUrl, string $apiKey, string $fileId): string
+    {
+        $fileId = trim($fileId);
+        if ($fileId === '' || ! preg_match('/^[a-zA-Z0-9._-]+$/', $fileId)) {
+            return '';
+        }
+
+        try {
+            $response = Http::baseUrl(rtrim($baseUrl, '/'))
+                ->timeout((int) config('services.anthropic.timeout', 90))
+                ->withHeaders([
+                    'x-api-key' => $apiKey,
+                    'anthropic-version' => (string) config('services.anthropic.version'),
+                ])
+                ->get('/v1/files/'.$fileId.'/content');
+
+            if (! $response->successful()) {
+                return '';
+            }
+
+            return trim($response->body());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return '';
+        }
     }
 
     /**
@@ -232,40 +426,6 @@ Language for subject and body: {$languageLabel}.
 Brief:
 {$brief}
 PROMPT;
-    }
-
-    /**
-     * @param  mixed  $json
-     */
-    private function extractText($json): string
-    {
-        if (! is_array($json)) {
-            return '';
-        }
-
-        $parts = $json['content'] ?? [];
-
-        if (! is_array($parts)) {
-            return '';
-        }
-
-        $chunks = [];
-
-        foreach ($parts as $part) {
-            if (is_array($part) && ($part['type'] ?? null) === 'text' && isset($part['text'])) {
-                $text = trim((string) $part['text']);
-                if ($text !== '') {
-                    $chunks[] = $text;
-                }
-            }
-        }
-
-        if ($chunks === []) {
-            return '';
-        }
-
-        // Prefer the last text block (final answer after thinking / tool narration).
-        return trim((string) end($chunks));
     }
 
     /**

@@ -49,7 +49,10 @@ return [
         // claude-sonnet-4-5-20250929 retired 2026-11-30 → 404 not_found_error.
         'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
         'max_tokens' => (int) env('ANTHROPIC_MAX_TOKENS', 4096),
+        // Skills + code_execution need far more output headroom (tool loop then final JSON).
+        'skill_max_tokens' => (int) env('ANTHROPIC_SKILL_MAX_TOKENS', 16000),
         'timeout' => (int) env('ANTHROPIC_TIMEOUT', 90),
+        'skill_timeout' => (int) env('ANTHROPIC_SKILL_TIMEOUT', 300),
         // Server tool used when a Skill is selected (required by Skills on Messages API).
         'code_execution_tool' => env('ANTHROPIC_CODE_EXECUTION_TOOL', 'code_execution_20250825'),
         // Optional legacy beta (e.g. skills-2025-10-02). Leave empty for GA shapes.

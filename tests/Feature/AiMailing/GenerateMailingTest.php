@@ -323,4 +323,107 @@ class GenerateMailingTest extends TestCase
         $response->assertJsonPath('subject', 'Embedded');
         $this->assertStringContainsString('Embed', $response->json('html'));
     }
+
+    #[Test]
+    public function skill_tool_stdout_json_is_used_when_text_is_narration(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+            'services.anthropic.skill_max_tokens' => 16000,
+        ]);
+
+        $skill = AiSkill::query()->create([
+            'name' => 'Nieuwsbrief',
+            'anthropic_skill_id' => 'skill_01TestSkillxxxxxxxxxxxxx',
+            'version' => 'latest',
+            'is_default' => false,
+        ]);
+
+        $mailingJson = json_encode([
+            'subject' => 'Lente-actie',
+            'html' => '<html><body><table><tr><td>From tool stdout</td></tr></table></body></html>',
+        ], JSON_THROW_ON_ERROR);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'stop_reason' => 'end_turn',
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => 'Ik lees eerst het skill-bestand.',
+                    ],
+                    [
+                        'type' => 'bash_code_execution_tool_result',
+                        'tool_use_id' => 'srvtoolu_test',
+                        'content' => [
+                            'type' => 'bash_code_execution_result',
+                            'stdout' => $mailingJson,
+                            'stderr' => '',
+                            'return_code' => 0,
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'Maak een nieuwsbrief gebaseerd op https://www.example.com/lente-actie met 20% korting.',
+            'language' => 'nl',
+            'skill_id' => $skill->id,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('subject', 'Lente-actie');
+        $this->assertStringContainsString('From tool stdout', $response->json('html'));
+
+        Http::assertSent(function ($request) {
+            $data = $request->data();
+
+            return ($data['max_tokens'] ?? null) === 16000
+                && isset($data['container']['skills'][0]['skill_id']);
+        });
+    }
+
+    #[Test]
+    public function skill_max_tokens_stop_gives_clear_error_when_unparseable(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+        ]);
+
+        $skill = AiSkill::query()->create([
+            'name' => 'Nieuwsbrief',
+            'anthropic_skill_id' => 'skill_01AnotherTestxxxxxxxxxx',
+            'version' => 'latest',
+            'is_default' => false,
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'stop_reason' => 'max_tokens',
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => 'Ik lees eerst het skill-bestand.',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'Maak een nieuwsbrief gebaseerd op https://www.example.com/lente-actie met 20% korting.',
+            'skill_id' => $skill->id,
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertStringContainsString('tokens', strtolower((string) $response->json('message')));
+    }
 }
