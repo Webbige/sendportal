@@ -44,9 +44,10 @@ return [
         'api_key' => env('ANTHROPIC_API_KEY'),
         'base_url' => env('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
         // Skills / Messages with container.skills work without a beta header (GA).
-        // Keep ANTHROPIC_VERSION current if Anthropic requires a newer date string.
-        'version' => env('ANTHROPIC_VERSION', '2023-06-01'),
-        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-4-5-20250929'),
+        // Docs for Skills use anthropic-version 2026-10-21.
+        'version' => env('ANTHROPIC_VERSION', '2026-10-21'),
+        // claude-sonnet-4-5-20250929 retired 2026-11-30 → 404 not_found_error.
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
         'max_tokens' => (int) env('ANTHROPIC_MAX_TOKENS', 4096),
         'timeout' => (int) env('ANTHROPIC_TIMEOUT', 90),
         // Server tool used when a Skill is selected (required by Skills on Messages API).

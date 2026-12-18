@@ -30,7 +30,8 @@ class GenerateMailingTest extends TestCase
         config([
             'services.anthropic.api_key' => 'test-key-not-real',
             'services.anthropic.base_url' => 'https://api.anthropic.test',
-            'services.anthropic.model' => 'claude-test',
+            'services.anthropic.model' => 'claude-sonnet-5-5',
+            'services.anthropic.version' => '2026-10-21',
         ]);
 
         Http::fake([
@@ -66,11 +67,42 @@ class GenerateMailingTest extends TestCase
             $data = $request->data();
 
             return $request->hasHeader('x-api-key', 'test-key-not-real')
+                && $request->hasHeader('anthropic-version', '2026-10-21')
                 && $request->url() === 'https://api.anthropic.test/v1/messages'
-                && ($data['model'] ?? null) === 'claude-test'
+                && ($data['model'] ?? null) === 'claude-sonnet-5-5'
                 && ! array_key_exists('container', $data)
                 && ! array_key_exists('tools', $data);
         });
+    }
+
+    #[Test]
+    public function retired_model_404_surfaces_anthropic_message(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+            'services.anthropic.model' => 'claude-sonnet-4-5-20250929',
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'type' => 'error',
+                'error' => [
+                    'type' => 'not_found_error',
+                    'message' => 'model: claude-sonnet-4-5-20250929 was not found. It was retired on 2026-11-30.',
+                ],
+            ], 404),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'Spring sale newsletter for outdoor gear customers with 20% off.',
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertStringContainsString('retired', (string) $response->json('message'));
     }
 
     #[Test]

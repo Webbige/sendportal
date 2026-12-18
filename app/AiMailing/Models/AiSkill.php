@@ -52,16 +52,18 @@ class AiSkill extends Model
      */
     public function toContainerSkill(): array
     {
-        $version = trim($this->version);
+        $raw = trim($this->version);
+        $normalized = strtolower($raw);
 
-        if ($version === '') {
-            $version = 'latest';
+        // Anthropic accepts "latest" or skver_/date ids — not labels like "V1".
+        if ($raw === '' || in_array($normalized, ['latest', 'v1', 'v2', 'current', 'default'], true)) {
+            $raw = 'latest';
         }
 
         return [
             'type' => $this->containerType(),
             'skill_id' => trim($this->anthropic_skill_id),
-            'version' => $version,
+            'version' => $raw,
         ];
     }
 

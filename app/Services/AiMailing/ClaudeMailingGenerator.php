@@ -84,6 +84,7 @@ class ClaudeMailingGenerator
             throw new RuntimeException(__('Could not reach Anthropic. Try again in a moment.'), 0, $e);
         } catch (RequestException $e) {
             $status = $e->response?->status();
+            $apiMessage = $this->safeAnthropicErrorMessage($e);
 
             // Never surface the API key; keep error text short for the UI.
             if ($status === 401 || $status === 403) {
@@ -95,6 +96,17 @@ class ClaudeMailingGenerator
             }
 
             report($e);
+
+            if ($apiMessage !== '') {
+                throw new RuntimeException(
+                    __('Anthropic request failed (:status): :message', [
+                        'status' => $status ?? 'unknown',
+                        'message' => $apiMessage,
+                    ]),
+                    0,
+                    $e
+                );
+            }
 
             throw new RuntimeException(
                 __('Anthropic request failed (:status).', ['status' => $status ?? 'unknown']),
@@ -142,6 +154,33 @@ class ClaudeMailingGenerator
         }
 
         return $headers;
+    }
+
+    /**
+     * Extract a short Anthropic error message without leaking secrets.
+     */
+    private function safeAnthropicErrorMessage(RequestException $e): string
+    {
+        $json = $e->response?->json();
+        $message = '';
+
+        if (is_array($json)) {
+            $message = (string) (data_get($json, 'error.message') ?: data_get($json, 'message') ?: '');
+        }
+
+        $message = trim(preg_replace('/\s+/', ' ', $message) ?? '');
+
+        if ($message === '') {
+            return '';
+        }
+
+        // Never echo API keys if Anthropic ever echoed one back.
+        $apiKey = (string) config('services.anthropic.api_key');
+        if ($apiKey !== '') {
+            $message = str_replace($apiKey, '[redacted]', $message);
+        }
+
+        return Str::limit($message, 240, '…');
     }
 
     private function systemPrompt(bool $withSkill): string
