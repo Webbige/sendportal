@@ -191,7 +191,7 @@ class ClaudeMailingGenerator
 
         return <<<PROMPT
 You are an expert email marketing copywriter and HTML email developer for SendPortal.{$skillLine}
-Return ONLY valid JSON (no markdown fences) with exactly these keys:
+Your final answer must be valid JSON only (no markdown fences, no prose before/after) with exactly these keys:
 - "subject": a concise email subject line
 - "html": a complete email-safe HTML document
 
@@ -253,41 +253,193 @@ PROMPT;
 
         foreach ($parts as $part) {
             if (is_array($part) && ($part['type'] ?? null) === 'text' && isset($part['text'])) {
-                $chunks[] = (string) $part['text'];
+                $text = trim((string) $part['text']);
+                if ($text !== '') {
+                    $chunks[] = $text;
+                }
             }
         }
 
-        return trim(implode("\n", $chunks));
+        if ($chunks === []) {
+            return '';
+        }
+
+        // Prefer the last text block (final answer after thinking / tool narration).
+        return trim((string) end($chunks));
     }
 
     /**
+     * Tolerate markdown fences, prose wrappers, embedded JSON, and HTML-only replies.
+     *
      * @return array{subject?: string, html?: string}
      */
     private function parseJsonPayload(string $text): array
     {
         $candidate = trim($text);
 
-        if (Str::startsWith($candidate, '```')) {
-            $candidate = preg_replace('/^```(?:json)?\s*/i', '', $candidate) ?? $candidate;
-            $candidate = preg_replace('/\s*```$/', '', $candidate) ?? $candidate;
-            $candidate = trim($candidate);
+        if ($candidate === '') {
+            throw new RuntimeException(__('Could not parse Claude response. Try again.'));
         }
 
-        $decoded = json_decode($candidate, true);
+        foreach ($this->jsonCandidates($candidate) as $jsonCandidate) {
+            $decoded = json_decode($jsonCandidate, true);
 
-        if (is_array($decoded)) {
-            return $decoded;
+            if (! is_array($decoded)) {
+                continue;
+            }
+
+            if (isset($decoded['html']) || isset($decoded['subject'])) {
+                return [
+                    'subject' => isset($decoded['subject']) ? (string) $decoded['subject'] : '',
+                    'html' => isset($decoded['html']) ? (string) $decoded['html'] : '',
+                ];
+            }
         }
 
-        // Fallback: model returned raw HTML without JSON wrapper.
-        if (stripos($candidate, '<html') !== false || stripos($candidate, '<table') !== false) {
+        $html = $this->extractHtmlDocument($candidate);
+
+        if ($html !== '') {
             return [
-                'subject' => '',
-                'html' => $candidate,
+                'subject' => $this->extractSubjectLine($candidate),
+                'html' => $html,
             ];
         }
 
         throw new RuntimeException(__('Could not parse Claude response. Try again.'));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function jsonCandidates(string $text): array
+    {
+        $candidates = [];
+        $trimmed = trim($text);
+        $candidates[] = $trimmed;
+
+        // Whole-string fence: ```json ... ``` or ``` ... ```
+        if (preg_match('/^```(?:json|html)?\s*([\s\S]*?)\s*```$/i', $trimmed, $m)) {
+            $candidates[] = trim($m[1]);
+        }
+
+        // Fence anywhere in the reply (prose before/after).
+        if (preg_match_all('/```(?:json)?\s*([\s\S]*?)\s*```/i', $trimmed, $matches)) {
+            foreach ($matches[1] as $block) {
+                $candidates[] = trim((string) $block);
+            }
+        }
+
+        // First balanced {...} object in the text (embedded JSON).
+        $embedded = $this->extractBalancedJsonObject($trimmed);
+        if ($embedded !== null) {
+            $candidates[] = $embedded;
+        }
+
+        // Prefer unique non-empty candidates in order.
+        $unique = [];
+        foreach ($candidates as $candidate) {
+            $candidate = trim($candidate);
+            if ($candidate === '' || in_array($candidate, $unique, true)) {
+                continue;
+            }
+            $unique[] = $candidate;
+        }
+
+        return $unique;
+    }
+
+    private function extractBalancedJsonObject(string $text): ?string
+    {
+        $start = strpos($text, '{');
+        if ($start === false) {
+            return null;
+        }
+
+        $depth = 0;
+        $inString = false;
+        $escape = false;
+        $length = strlen($text);
+
+        for ($i = $start; $i < $length; $i++) {
+            $char = $text[$i];
+
+            if ($inString) {
+                if ($escape) {
+                    $escape = false;
+                    continue;
+                }
+                if ($char === '\\') {
+                    $escape = true;
+                    continue;
+                }
+                if ($char === '"') {
+                    $inString = false;
+                }
+                continue;
+            }
+
+            if ($char === '"') {
+                $inString = true;
+                continue;
+            }
+
+            if ($char === '{') {
+                $depth++;
+                continue;
+            }
+
+            if ($char === '}') {
+                $depth--;
+                if ($depth === 0) {
+                    return substr($text, $start, $i - $start + 1);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function extractHtmlDocument(string $text): string
+    {
+        $candidate = trim($text);
+
+        // ```html ... ``` fence
+        if (preg_match('/```html\s*([\s\S]*?)\s*```/i', $candidate, $m)) {
+            $candidate = trim($m[1]);
+        } elseif (preg_match('/^```\s*([\s\S]*?)\s*```$/i', $candidate, $m)) {
+            $inner = trim($m[1]);
+            if (stripos($inner, '<html') !== false || stripos($inner, '<table') !== false || stripos($inner, '<!doctype') !== false) {
+                $candidate = $inner;
+            }
+        }
+
+        if (
+            stripos($candidate, '<html') !== false
+            || stripos($candidate, '<!doctype html') !== false
+            || stripos($candidate, '<table') !== false
+            || stripos($candidate, '<body') !== false
+        ) {
+            // If prose wraps the HTML, prefer from the first HTML marker onward.
+            foreach (['<!doctype', '<html', '<body', '<table'] as $marker) {
+                $pos = stripos($candidate, $marker);
+                if ($pos !== false) {
+                    return trim(substr($candidate, $pos));
+                }
+            }
+
+            return $candidate;
+        }
+
+        return '';
+    }
+
+    private function extractSubjectLine(string $text): string
+    {
+        if (preg_match('/^\s*subject\s*:\s*(.+)$/im', $text, $m)) {
+            return trim((string) $m[1], " \t\"'");
+        }
+
+        return '';
     }
 
     private function sanitizeEmailHtml(string $html): string

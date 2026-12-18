@@ -227,4 +227,100 @@ class GenerateMailingTest extends TestCase
         $this->assertStringNotContainsString('<script', strtolower((string) $response->json('html')));
         $this->assertStringContainsString('Safe', $response->json('html'));
     }
+
+    #[Test]
+    public function parser_accepts_markdown_fenced_json_with_prose(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => "Here is the mailing:\n```json\n".json_encode([
+                            'subject' => 'Fenced subject',
+                            'html' => '<html><body><table><tr><td>Fenced</td></tr></table></body></html>',
+                        ], JSON_THROW_ON_ERROR)."\n```\nDone.",
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'A short promotional email about our spring sale event.',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('subject', 'Fenced subject');
+        $this->assertStringContainsString('Fenced', $response->json('html'));
+    }
+
+    #[Test]
+    public function parser_accepts_html_only_replies(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => "Subject: Raw HTML mail\n\n```html\n<html><body><table><tr><td>Only HTML</td></tr></table><a href=\"{{unsubscribe_url}}\">U</a></body></html>\n```",
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'A short promotional email about our spring sale event.',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('subject', 'Raw HTML mail');
+        $this->assertStringContainsString('Only HTML', $response->json('html'));
+    }
+
+    #[Test]
+    public function parser_accepts_embedded_json_in_prose(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => 'Sure — {"subject":"Embedded","html":"<html><body><table><tr><td>Embed</td></tr></table></body></html>"} — enjoy!',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'A short promotional email about our spring sale event.',
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('subject', 'Embedded');
+        $this->assertStringContainsString('Embed', $response->json('html'));
+    }
 }
