@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
@@ -33,10 +34,9 @@ class AiSkillController extends Controller
 
     public function store(Request $request, AnthropicSkillUploader $uploader): RedirectResponse
     {
-        $uploading = $request->hasFile('skill_zip');
-        $data = $this->validated($request, uploading: $uploading);
+        $data = $this->validatedForStore($request);
 
-        if ($uploading) {
+        if ($request->hasFile('skill_zip')) {
             try {
                 $uploaded = $uploader->uploadZip(
                     $request->file('skill_zip'),
@@ -52,7 +52,7 @@ class AiSkillController extends Controller
                 return back()
                     ->withInput()
                     ->withErrors([
-                        'skill_zip' => __('Skill upload failed unexpectedly. Paste a skill_id instead.'),
+                        'skill_zip' => __('Skill upload failed unexpectedly. You can paste a skill_id instead.'),
                     ]);
             }
 
@@ -63,16 +63,18 @@ class AiSkillController extends Controller
             }
         }
 
-        if ($data['name'] === '' || $data['anthropic_skill_id'] === '') {
-            $errors = [];
-            if ($data['name'] === '') {
-                $errors['name'] = __('A label is required.');
-            }
-            if ($data['anthropic_skill_id'] === '') {
-                $errors['anthropic_skill_id'] = __('Paste a skill_id, or upload a Skill zip.');
-            }
+        if ($data['name'] === '') {
+            return back()
+                ->withInput()
+                ->withErrors(['name' => __('A label is required (or use a zip whose SKILL.md provides a name).')]);
+        }
 
-            return back()->withInput()->withErrors($errors);
+        if ($data['anthropic_skill_id'] === '') {
+            return back()
+                ->withInput()
+                ->withErrors([
+                    'anthropic_skill_id' => __('Upload a Skill zip, or paste an existing skill_id.'),
+                ]);
         }
 
         if (AiSkill::query()->where('anthropic_skill_id', $data['anthropic_skill_id'])->exists()) {
@@ -106,7 +108,7 @@ class AiSkillController extends Controller
 
     public function update(Request $request, AiSkill $aiSkill): RedirectResponse
     {
-        $data = $this->validated($request, skill: $aiSkill);
+        $data = $this->validatedForUpdate($request, $aiSkill);
 
         $aiSkill->update([
             'name' => $data['name'],
@@ -114,7 +116,7 @@ class AiSkillController extends Controller
             'version' => $data['version'],
         ]);
 
-        if (! empty($data['is_default'])) {
+        if ($data['is_default']) {
             AiSkill::markDefault($aiSkill->fresh());
         } elseif ($aiSkill->is_default) {
             $aiSkill->forceFill(['is_default' => false])->save();
@@ -135,31 +137,72 @@ class AiSkillController extends Controller
     }
 
     /**
+     * Create: zip alone OR paste skill_id (not both required).
+     *
      * @return array{name: string, anthropic_skill_id: string, version: string, is_default: bool}
      */
-    private function validated(Request $request, ?AiSkill $skill = null, bool $uploading = false): array
+    private function validatedForStore(Request $request): array
     {
-        $rules = [
-            'name' => [$uploading ? 'nullable' : 'required', 'string', 'max:255'],
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'max:255'],
             'version' => ['required', 'string', 'max:128'],
             'is_default' => ['sometimes', 'boolean'],
-            'skill_zip' => ['nullable', 'file', 'mimes:zip', 'max:10240'],
-        ];
+            // Zip alone is enough — skill_id is optional when a zip is present.
+            'anthropic_skill_id' => [
+                'nullable',
+                'required_without:skill_zip',
+                'string',
+                'max:128',
+                Rule::unique('ai_skills', 'anthropic_skill_id'),
+            ],
+            'skill_zip' => [
+                'nullable',
+                'required_without:anthropic_skill_id',
+                'file',
+                'max:10240',
+            ],
+        ], [
+            'anthropic_skill_id.required_without' => __('Paste a skill_id, or upload a Skill zip.'),
+            'skill_zip.required_without' => __('Upload a Skill zip, or paste an existing skill_id.'),
+        ]);
 
-        if ($uploading) {
-            $rules['skill_zip'] = ['required', 'file', 'mimes:zip', 'max:10240'];
-            $rules['anthropic_skill_id'] = ['nullable', 'string', 'max:128'];
-        } else {
-            $rules['anthropic_skill_id'] = [
+        if ($request->hasFile('skill_zip') && ! $this->looksLikeZip($request->file('skill_zip'))) {
+            throw ValidationException::withMessages([
+                'skill_zip' => __('Upload a .zip file that contains SKILL.md.'),
+            ]);
+        }
+
+        return $this->normalized($data, $request);
+    }
+
+    /**
+     * Edit: paste/update skill_id only (no zip on edit).
+     *
+     * @return array{name: string, anthropic_skill_id: string, version: string, is_default: bool}
+     */
+    private function validatedForUpdate(Request $request, AiSkill $skill): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'version' => ['required', 'string', 'max:128'],
+            'is_default' => ['sometimes', 'boolean'],
+            'anthropic_skill_id' => [
                 'required',
                 'string',
                 'max:128',
-                Rule::unique('ai_skills', 'anthropic_skill_id')->ignore($skill?->id),
-            ];
-        }
+                Rule::unique('ai_skills', 'anthropic_skill_id')->ignore($skill->id),
+            ],
+        ]);
 
-        $data = $request->validate($rules);
+        return $this->normalized($data, $request);
+    }
 
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{name: string, anthropic_skill_id: string, version: string, is_default: bool}
+     */
+    private function normalized(array $data, Request $request): array
+    {
         $version = trim((string) ($data['version'] ?? 'latest'));
         if ($version === '' || strtolower($version) === 'latest') {
             $version = 'latest';
@@ -171,5 +214,22 @@ class AiSkillController extends Controller
             'version' => $version,
             'is_default' => $request->boolean('is_default'),
         ];
+    }
+
+    private function looksLikeZip(\Illuminate\Http\UploadedFile $file): bool
+    {
+        $name = strtolower($file->getClientOriginalName());
+        if (str_ends_with($name, '.zip')) {
+            return true;
+        }
+
+        $mime = (string) ($file->getMimeType() ?: '');
+
+        return in_array($mime, [
+            'application/zip',
+            'application/x-zip-compressed',
+            'application/octet-stream',
+            'multipart/x-zip',
+        ], true);
     }
 }
