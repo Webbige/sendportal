@@ -38,5 +38,21 @@
     "Credit history": "Credit history",
     "No credit movements yet.": "No credit movements yet.",
     "Credits": "Credits",
-    "No workspaces found.": "No workspaces found."
+    "No workspaces found.": "No workspaces found.",
+    "Suppression": "Suppression",
+    "Suppression overview": "Suppression overview",
+    "Overview of unsubscribed, bounced and complained subscribers in this workspace. Suppressed addresses are never re-subscribed by CSV import.": "Overview of unsubscribed, bounced and complained subscribers in this workspace. Suppressed addresses are never re-subscribed by CSV import.",
+    "Total suppressed": "Total suppressed",
+    "Bounced": "Bounced",
+    "Complained": "Complained",
+    "Unsubscribed": "Unsubscribed",
+    "Message bounce events: :count": "Message bounce events: :count",
+    "Message complaint events: :count": "Message complaint events: :count",
+    "Suppressed subscribers": "Suppressed subscribers",
+    "Unsubscribed (admin)": "Unsubscribed (admin)",
+    "Unsubscribed (subscriber)": "Unsubscribed (subscriber)",
+    "Addresses that are already unsubscribed, bounced or complained stay suppressed. Matching rows are skipped and counted in the import summary.": "Addresses that are already unsubscribed, bounced or complained stay suppressed. Matching rows are skipped and counted in the import summary.",
+    "View suppression overview": "View suppression overview",
+    "Imported :created subscriber(s), updated :updated subscriber(s), skipped :skipped suppressed subscriber(s) out of :total": "Imported :created subscriber(s), updated :updated subscriber(s), skipped :skipped suppressed subscriber(s) out of :total",
+    "No suppressed subscribers for this filter.": "No suppressed subscribers for this filter."
 }

@@ -5,6 +5,12 @@
         </a>
     </li>
 
+    <li class="nav-item {{ request()->routeIs('suppression.overview') ? 'active' : '' }}">
+        <a class="nav-link" href="{{ route('suppression.overview') }}">
+            <i class="fa-fw fas fa-ban mr-2"></i><span>{{ __('Suppression') }}</span>
+        </a>
+    </li>
+
     @if (auth()->user()->ownsCurrentWorkspace())
         <li class="nav-item {{ request()->is('users*') ? 'active' : '' }}">
             <a class="nav-link" href="{{ route('users.index') }}">

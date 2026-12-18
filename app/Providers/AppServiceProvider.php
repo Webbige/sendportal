@@ -8,6 +8,7 @@ use App\Credits\Observers\CampaignCreditObserver;
 use App\Credits\Observers\MessageCreditObserver;
 use App\Credits\Services\CreditQuotaService;
 use App\Credits\Services\CreditService;
+use App\Http\Controllers\Subscribers\SubscribersImportController as AppSubscribersImportController;
 use App\Livewire\Setup;
 use App\Models\ApiToken;
 use App\Models\User;
@@ -17,6 +18,7 @@ use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 use RuntimeException;
 use Sendportal\Base\Facades\Sendportal;
+use Sendportal\Base\Http\Controllers\Subscribers\SubscribersImportController as CoreSubscribersImportController;
 use Sendportal\Base\Interfaces\QuotaServiceInterface;
 use Sendportal\Base\Models\Campaign;
 use Sendportal\Base\Models\Message;
@@ -32,6 +34,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(CreditService::class);
 
         $this->app->bind(QuotaServiceInterface::class, CreditQuotaService::class);
+
+        // Suppression-safe CSV import (never re-subscribes bounced/complained/unsubscribed).
+        $this->app->bind(CoreSubscribersImportController::class, AppSubscribersImportController::class);
     }
 
     public function boot(): void
