@@ -246,7 +246,7 @@
             <button type="button" class="btn btn-sm btn-outline-primary" id="btn-html-open-preview">
                 {{ __('Open in new window') }}
             </button>
-            <span class="editor-mode-note mb-0" data-html-preview-build="v4-keep-html">{{ __('Live preview — updates as you type. If empty, use Open in new window.') }}</span>
+            <span class="editor-mode-note mb-0" data-html-preview-build="v5-write-preview">{{ __('Live preview — updates as you type. If empty, use Open in new window.') }}</span>
         </div>
 
         <div id="html-code-pane">
@@ -390,6 +390,41 @@
                 }
             }
 
+            function loadHtmlIntoIframe(iframe, html) {
+                if (!iframe) {
+                    return;
+                }
+
+                var doc = html || '';
+
+                // Prefer the srcdoc JS property (handles full email docs without blob
+                // lifecycle quirks). Blob URL is a fallback only.
+                try {
+                    revokePreviewBlob();
+                    iframe.removeAttribute('src');
+                    iframe.srcdoc = doc;
+                    return;
+                } catch (e) {
+                    // continue to blob fallback
+                }
+
+                try {
+                    revokePreviewBlob();
+                    var blob = new Blob([doc], { type: 'text/html;charset=utf-8' });
+                    previewBlobUrl = URL.createObjectURL(blob);
+                    iframe.removeAttribute('srcdoc');
+                    iframe.src = previewBlobUrl;
+                } catch (e2) {
+                    revokePreviewBlob();
+                    iframe.removeAttribute('src');
+                    try {
+                        iframe.srcdoc = doc;
+                    } catch (e3) {
+                        // ignore
+                    }
+                }
+            }
+
             function refreshHtmlPreview(force) {
                 if (!htmlLivePreview || !contentField) {
                     return;
@@ -401,20 +436,7 @@
                 }
 
                 lastPreviewHtml = html;
-
-                // Prefer blob URL for full email documents (DOCTYPE/html/head/body).
-                // Fall back to srcdoc if Blob/URL APIs are unavailable.
-                try {
-                    revokePreviewBlob();
-                    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-                    previewBlobUrl = URL.createObjectURL(blob);
-                    htmlLivePreview.removeAttribute('srcdoc');
-                    htmlLivePreview.src = previewBlobUrl;
-                } catch (e) {
-                    revokePreviewBlob();
-                    htmlLivePreview.removeAttribute('src');
-                    htmlLivePreview.srcdoc = html;
-                }
+                loadHtmlIntoIframe(htmlLivePreview, html);
             }
 
             function openHtmlPreviewWindow() {
@@ -424,28 +446,26 @@
 
                 var html = contentField.value || '<!doctype html><title>Preview</title><body><p>Empty</p></body>';
 
+                // Open about:blank on the user gesture, then document.write.
+                // window.open(blob:) is blank/unreliable in Safari/Chrome with named windows
+                // and after blob URL revoke — do not use blob URLs for the popup path.
+                var win = window.open('about:blank', 'sendportal-html-preview');
+                if (!win) {
+                    window.alert(@json(__('Popup blocked. Allow popups for this site, or use the Preview pane below.')));
+                    return;
+                }
+
                 try {
-                    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-                    var url = URL.createObjectURL(blob);
-                    var win = window.open(url, 'sendportal-html-preview');
-                    if (!win) {
-                        window.alert(@json(__('Popup blocked. Allow popups for this site, or use the Preview pane below.')));
-                        URL.revokeObjectURL(url);
-                        return;
+                    win.document.open();
+                    win.document.write(html);
+                    win.document.close();
+                    try {
+                        win.focus();
+                    } catch (e) {
+                        // ignore
                     }
-                    // Revoke after the new window has had time to load.
-                    window.setTimeout(function () {
-                        URL.revokeObjectURL(url);
-                    }, 60000);
                 } catch (e) {
-                    var fallback = window.open('', 'sendportal-html-preview');
-                    if (!fallback) {
-                        window.alert(@json(__('Popup blocked. Allow popups for this site, or use the Preview pane below.')));
-                        return;
-                    }
-                    fallback.document.open();
-                    fallback.document.write(html);
-                    fallback.document.close();
+                    window.alert(@json(__('Could not write preview into the new window. Use the Preview pane below.')));
                 }
             }
 
@@ -758,12 +778,16 @@
                         }
                         if (aiPreview) {
                             try {
-                                var aiBlob = new Blob([lastAiHtml], { type: 'text/html;charset=utf-8' });
-                                aiPreview.removeAttribute('srcdoc');
-                                aiPreview.src = URL.createObjectURL(aiBlob);
-                            } catch (e) {
                                 aiPreview.removeAttribute('src');
                                 aiPreview.srcdoc = lastAiHtml;
+                            } catch (e) {
+                                try {
+                                    var aiBlob = new Blob([lastAiHtml], { type: 'text/html;charset=utf-8' });
+                                    aiPreview.removeAttribute('srcdoc');
+                                    aiPreview.src = URL.createObjectURL(aiBlob);
+                                } catch (e2) {
+                                    // ignore
+                                }
                             }
                         }
                         if (aiResult) {
