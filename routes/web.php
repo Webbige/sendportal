@@ -75,6 +75,7 @@ Route::namespace('Workspaces')
     ->group(
         static function (Router $workspacesRouter) {
             $workspacesRouter->get('/', 'WorkspaceUsersController@index')->name('index');
+            $workspacesRouter->post('/', 'WorkspaceUsersController@store')->name('store');
             $workspacesRouter->delete('{userId}', 'WorkspaceUsersController@destroy')->name('destroy');
 
             // Invitations.
