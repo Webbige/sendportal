@@ -44,4 +44,16 @@ return [
     |
     */
     'throttle_middleware' => 'throttle:'.env('SENDPORTAL_THROTTLE_MIDDLEWARE', '60,1'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | HTTP Cron Secret
+    |--------------------------------------------------------------------------
+    |
+    | Token for GET /cron/{token} (and GET /cron?token=). Empty disables the
+    | endpoint. Used when the host has no crontab; an external pinger hits
+    | the URL every minute.
+    |
+    */
+    'cron_secret' => env('CRON_SECRET', ''),
 ];

@@ -9,6 +9,7 @@ use App\Http\Controllers\AiMailing\PreviewHtmlController;
 use App\Http\Controllers\Campaigns\CampaignPreviewHtmlController;
 use App\Http\Controllers\Auth\ApiTokenController;
 use App\Http\Controllers\Credits\HistoryController as CreditsHistoryController;
+use App\Http\Controllers\CronController;
 use App\Http\Controllers\Suppression\OverviewController as SuppressionOverviewController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\OwnsCurrentWorkspace;
@@ -31,6 +32,11 @@ Auth::routes(
 );
 
 Route::get('setup', 'SetupController@index')->name('setup');
+
+// External HTTP cron (no session). GET and HEAD. Wrong/missing token → 404.
+Route::get('cron/{token?}', CronController::class)
+    ->where('token', '[^/]+')
+    ->name('cron.run');
 
 // Auth.
 Route::middleware('auth')->namespace('Auth')->group(
