@@ -13,6 +13,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Sendportal\Base\Facades\Sendportal;
 use Throwable;
 
 class AiSkillController extends Controller
@@ -20,6 +21,7 @@ class AiSkillController extends Controller
     public function index(): View
     {
         $skills = AiSkill::query()
+            ->forWorkspace($this->currentWorkspaceId())
             ->orderByDesc('is_default')
             ->orderBy('name')
             ->get();
@@ -77,7 +79,12 @@ class AiSkillController extends Controller
                 ]);
         }
 
-        if (AiSkill::query()->where('anthropic_skill_id', $data['anthropic_skill_id'])->exists()) {
+        $workspaceId = $this->currentWorkspaceId();
+
+        if (AiSkill::query()
+            ->forWorkspace($workspaceId)
+            ->where('anthropic_skill_id', $data['anthropic_skill_id'])
+            ->exists()) {
             return back()
                 ->withInput()
                 ->withErrors([
@@ -86,6 +93,7 @@ class AiSkillController extends Controller
         }
 
         $skill = AiSkill::query()->create([
+            'workspace_id' => $workspaceId,
             'name' => $data['name'],
             'anthropic_skill_id' => $data['anthropic_skill_id'],
             'version' => $data['version'],
@@ -153,7 +161,8 @@ class AiSkillController extends Controller
                 'required_without:skill_zip',
                 'string',
                 'max:128',
-                Rule::unique('ai_skills', 'anthropic_skill_id'),
+                Rule::unique('ai_skills', 'anthropic_skill_id')
+                    ->where('workspace_id', $this->currentWorkspaceId()),
             ],
             'skill_zip' => [
                 'nullable',
@@ -190,7 +199,9 @@ class AiSkillController extends Controller
                 'required',
                 'string',
                 'max:128',
-                Rule::unique('ai_skills', 'anthropic_skill_id')->ignore($skill->id),
+                Rule::unique('ai_skills', 'anthropic_skill_id')
+                    ->where('workspace_id', $this->currentWorkspaceId())
+                    ->ignore($skill->id),
             ],
         ]);
 
@@ -231,5 +242,16 @@ class AiSkillController extends Controller
             'application/octet-stream',
             'multipart/x-zip',
         ], true);
+    }
+
+    private function currentWorkspaceId(): int
+    {
+        $workspaceId = (int) Sendportal::currentWorkspaceId();
+
+        if ($workspaceId < 1) {
+            abort(403);
+        }
+
+        return $workspaceId;
     }
 }

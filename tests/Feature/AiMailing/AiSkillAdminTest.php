@@ -42,6 +42,7 @@ class AiSkillAdminTest extends TestCase
         $response->assertRedirect(route('admin.ai-skills.index'));
 
         $this->assertDatabaseHas('ai_skills', [
+            'workspace_id' => (int) $user->currentWorkspaceId(),
             'name' => 'Wim newsletter skill',
             'anthropic_skill_id' => 'skill_01AbCdEfGhIjKlMnOpQrStUv',
             'version' => 'latest',
@@ -82,6 +83,7 @@ class AiSkillAdminTest extends TestCase
         $response->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('ai_skills', [
+            'workspace_id' => (int) $user->currentWorkspaceId(),
             'name' => 'From zip',
             'anthropic_skill_id' => 'skill_01FromZipUploadxxxxxxx',
             'version' => 'latest',
@@ -129,6 +131,7 @@ class AiSkillAdminTest extends TestCase
         $this->loginUser($user);
 
         $skill = AiSkill::query()->create([
+            'workspace_id' => (int) $user->currentWorkspaceId(),
             'name' => 'Old',
             'anthropic_skill_id' => 'skill_01OldSkillIdxxxxxxxxxx',
             'version' => 'latest',
@@ -163,6 +166,7 @@ class AiSkillAdminTest extends TestCase
         $this->loginUser($user);
 
         $first = AiSkill::query()->create([
+            'workspace_id' => (int) $user->currentWorkspaceId(),
             'name' => 'First',
             'anthropic_skill_id' => 'skill_01Firstxxxxxxxxxxxxxxx',
             'version' => 'latest',
@@ -180,5 +184,39 @@ class AiSkillAdminTest extends TestCase
         $this->assertTrue(
             AiSkill::query()->where('anthropic_skill_id', 'skill_01Secondxxxxxxxxxxxxxx')->first()->is_default
         );
+    }
+
+    #[Test]
+    public function skills_from_another_workspace_are_not_listed_or_editable(): void
+    {
+        [$workspaceA, $adminA] = $this->createUserAndWorkspace();
+        $adminA->forceFill(['is_admin' => true])->save();
+        $this->loginUser($adminA);
+
+        $foreignSkill = AiSkill::query()->create([
+            'workspace_id' => $workspaceA->id,
+            'name' => 'Doppia Vu only skill',
+            'anthropic_skill_id' => 'skill_01DoppiaVuOnlyxxxxxxxxxx',
+            'version' => 'latest',
+            'is_default' => true,
+        ]);
+
+        [$workspaceB, $adminB] = $this->createUserAndWorkspace();
+        $adminB->forceFill(['is_admin' => true])->save();
+        $this->loginUser($adminB);
+
+        $this->get(route('admin.ai-skills.index'))
+            ->assertOk()
+            ->assertDontSee('Doppia Vu only skill', false);
+
+        $this->get(route('admin.ai-skills.edit', $foreignSkill))->assertNotFound();
+        $this->delete(route('admin.ai-skills.destroy', $foreignSkill))->assertNotFound();
+
+        $this->assertDatabaseHas('ai_skills', [
+            'id' => $foreignSkill->id,
+            'workspace_id' => $workspaceA->id,
+        ]);
+        $this->assertSame($workspaceA->id, $foreignSkill->fresh()->workspace_id);
+        $this->assertNotSame($workspaceA->id, $workspaceB->id);
     }
 }
