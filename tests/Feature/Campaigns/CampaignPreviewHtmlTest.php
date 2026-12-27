@@ -79,4 +79,29 @@ class CampaignPreviewHtmlTest extends TestCase
         $this->assertStringContainsString('empty Unlayer canvas', $response->getContent());
         $this->assertStringNotContainsString('u-row-container', $response->getContent());
     }
+
+    #[Test]
+    public function campaign_send_preview_defaults_to_send_automatically(): void
+    {
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $campaign = Campaign::query()->create([
+            'workspace_id' => (int) $user->currentWorkspaceId(),
+            'name' => 'Send behaviour test',
+            'subject' => 'Hello',
+            'content' => '<p>Body</p>',
+            'status_id' => 1,
+            'from_name' => 'Test',
+            'from_email' => 'test@example.com',
+        ]);
+
+        $response = $this->get(route('sendportal.campaigns.preview', $campaign->id));
+
+        $response->assertOk();
+        $this->assertMatchesRegularExpression(
+            '/<option value="auto"[^>]*\bselected\b/',
+            $response->getContent()
+        );
+    }
 }
