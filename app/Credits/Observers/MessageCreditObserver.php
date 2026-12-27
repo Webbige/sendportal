@@ -29,5 +29,6 @@ class MessageCreditObserver
         }
 
         $this->credits->recordConsumption((int) $message->source_id);
+        $this->credits->settleHoldForCampaign((int) $message->source_id);
     }
 }

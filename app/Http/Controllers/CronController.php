@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Credits\Services\CreditService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Artisan;
@@ -32,6 +33,7 @@ class CronController extends Controller
         Artisan::call('sp:campaigns:dispatch');
         $this->sendPendingCampaignMessages();
         $this->drainMessageDispatchQueue();
+        $this->settleCreditsAfterSend();
 
         return response('ok', 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
@@ -75,6 +77,19 @@ class CronController extends Controller
                 '--max-time' => 50,
                 '--sleep' => 0,
             ]);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * schedule:run settles holds before sendPending on this same request.
+     * After sent_at is set, debit the ledger so Available stays down.
+     */
+    private function settleCreditsAfterSend(): void
+    {
+        try {
+            app(CreditService::class)->settleDueHolds();
         } catch (Throwable $exception) {
             report($exception);
         }

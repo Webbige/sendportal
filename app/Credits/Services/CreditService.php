@@ -11,6 +11,7 @@ use App\Credits\Models\CreditPackage;
 use Illuminate\Support\Facades\DB;
 use Sendportal\Base\Models\Campaign;
 use Sendportal\Base\Models\CampaignStatus;
+use Sendportal\Base\Models\Message;
 
 class CreditService
 {
@@ -23,11 +24,7 @@ class CreditService
 
     public function held(int $workspaceId): int
     {
-        return (int) CreditHold::query()
-            ->where('workspace_id', $workspaceId)
-            ->where('status', CreditHold::STATUS_ACTIVE)
-            ->get()
-            ->sum(fn (CreditHold $hold) => $hold->remaining());
+        return $this->activeHoldAmount($workspaceId);
     }
 
     public function available(int $workspaceId, bool $lock = false): int
@@ -42,15 +39,7 @@ class CreditService
                 ->lockForUpdate()
                 ->sum('amount');
 
-            $holds = CreditHold::query()
-                ->where('workspace_id', $workspaceId)
-                ->where('status', CreditHold::STATUS_ACTIVE)
-                ->lockForUpdate()
-                ->get();
-
-            $held = $holds->sum(fn (CreditHold $hold) => $hold->remaining());
-
-            return $balance - $held;
+            return $balance - $this->activeHoldAmount($workspaceId, true);
         });
     }
 
@@ -79,12 +68,7 @@ class CreditService
                 ->lockForUpdate()
                 ->sum('amount');
 
-            $held = CreditHold::query()
-                ->where('workspace_id', $workspaceId)
-                ->where('status', CreditHold::STATUS_ACTIVE)
-                ->lockForUpdate()
-                ->get()
-                ->sum(fn (CreditHold $hold) => $hold->remaining());
+            $held = $this->activeHoldAmount($workspaceId, true);
 
             if ($amount > ($balance - $held)) {
                 throw new InsufficientCreditsException(
@@ -167,6 +151,14 @@ class CreditService
                 return false;
             }
 
+            // CompleteCampaign marks SENT before sent_at. HTTP cron also runs
+            // credits:settle (schedule:run) before sendPending. Releasing then
+            // with consumed=0 never debits, and later sends find no hold.
+            if ((int) $campaign->status_id === CampaignStatus::STATUS_SENT
+                && $this->campaignHasUnsentMessages($campaign)) {
+                return false;
+            }
+
             $consumed = min($hold->consumed, $hold->amount);
 
             if ($consumed > 0) {
@@ -239,5 +231,42 @@ class CreditService
                 'created_by' => $createdBy,
             ]);
         });
+    }
+
+    public function settleHoldForCampaign(int $campaignId): bool
+    {
+        /** @var CreditHold|null $hold */
+        $hold = CreditHold::query()
+            ->where('campaign_id', $campaignId)
+            ->where('status', CreditHold::STATUS_ACTIVE)
+            ->first();
+
+        if (! $hold) {
+            return false;
+        }
+
+        return $this->settleHold((int) $hold->id);
+    }
+
+    private function activeHoldAmount(int $workspaceId, bool $lock = false): int
+    {
+        $query = CreditHold::query()
+            ->where('workspace_id', $workspaceId)
+            ->where('status', CreditHold::STATUS_ACTIVE);
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        return (int) $query->sum('amount');
+    }
+
+    private function campaignHasUnsentMessages(Campaign $campaign): bool
+    {
+        return Message::query()
+            ->where('source_type', Campaign::class)
+            ->where('source_id', $campaign->id)
+            ->whereNull('sent_at')
+            ->exists();
     }
 }
