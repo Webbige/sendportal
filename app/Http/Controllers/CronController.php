@@ -23,14 +23,26 @@ class CronController extends Controller
         }
 
         Artisan::call('schedule:run');
-        Artisan::call('queue:work', [
-            '--stop-when-empty' => true,
-            '--max-time' => 50,
-        ]);
+        Artisan::call('sp:campaigns:dispatch');
+
+        if ($this->queueDriver() !== 'sync') {
+            Artisan::call('queue:work', [
+                '--queue' => 'sendportal-message-dispatch',
+                '--stop-when-empty' => true,
+                '--max-time' => 50,
+            ]);
+        }
 
         return response('ok', 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    private function queueDriver(): string
+    {
+        $connection = (string) config('queue.default', 'sync');
+
+        return (string) config("queue.connections.{$connection}.driver", $connection);
     }
 }
