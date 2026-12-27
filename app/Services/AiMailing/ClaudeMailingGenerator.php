@@ -135,6 +135,7 @@ class ClaudeMailingGenerator
 
         $html = $this->sanitizeEmailHtml((string) ($parsed['html'] ?? ''));
         $html = $this->ensureUnsubscribeFooter($html);
+        $html = $this->ensureDarkFooterLinkColors($html);
         $subject = trim((string) ($parsed['subject'] ?? ''));
 
         if ($html === '') {
@@ -402,7 +403,8 @@ Email HTML rules:
 - Inline CSS only; no <script>, no <iframe>, no external stylesheets
 - No forms, tracking pixels you invent, or remote JS
 - Use web-safe fonts and solid colors suitable for email clients
-- Always include this exact footer link (literal merge tag, do not invent a URL): <a href="{{unsubscribe_url}}">Uitschrijven</a>
+- Always include this exact footer link (literal merge tag, do not invent a URL): <a href="{{unsubscribe_url}}" style="color:#d0f9fb;text-decoration:underline;">Uitschrijven</a>
+- On a dark footer, mailto and unsubscribe links must use a light inline color such as #d0f9fb (email clients do not inherit td color onto links)
 - Optional personalization merge tags when natural: {{first_name}}, {{email}}
 - Do not invent company facts beyond the brief
 - Output must be ready to paste into an HTML email editor
@@ -638,7 +640,7 @@ PROMPT;
         }
 
         $footer = '<p style="margin:16px 0 0;text-align:center;font-size:12px;line-height:1.6;">'
-            .'<a href="{{unsubscribe_url}}" style="color:#666666;text-decoration:underline;">Uitschrijven</a>'
+            .'<a href="{{unsubscribe_url}}" style="color:#d0f9fb;text-decoration:underline;">Uitschrijven</a>'
             .'</p>';
 
         if (preg_match('/<\/body>/i', $html) === 1) {
@@ -646,5 +648,82 @@ PROMPT;
         }
 
         return $html.$footer;
+    }
+
+    /**
+     * Dark footers (#191919) do not inherit td color onto <a>/mailto in many clients.
+     * Force the same light link color as the Prospectie 01 website link.
+     */
+    private function ensureDarkFooterLinkColors(string $html): string
+    {
+        $html = $this->recolorMatchingAnchors($html, mailto: false, unsubscribe: true);
+
+        $markerPos = stripos($html, '#191919');
+        if ($markerPos === false) {
+            return $html;
+        }
+
+        return substr($html, 0, $markerPos)
+            .$this->recolorMatchingAnchors(substr($html, $markerPos), mailto: true, unsubscribe: true);
+    }
+
+    private function recolorMatchingAnchors(string $html, bool $mailto, bool $unsubscribe): string
+    {
+        return preg_replace_callback('/<a\b[^>]*>/i', function (array $matches) use ($mailto, $unsubscribe) {
+            $tag = $matches[0];
+            $href = preg_match('/href\s*=\s*("|\')(.*?)\1/i', $tag, $hrefMatch) ? (string) $hrefMatch[2] : '';
+            $isMail = str_starts_with(strtolower($href), 'mailto:');
+            $isUnsub = stripos($tag, 'unsubscribe_url') !== false;
+
+            if (($mailto && $isMail) || ($unsubscribe && $isUnsub)) {
+                return $this->withLightFooterLinkColor($tag);
+            }
+
+            return $tag;
+        }, $html) ?? $html;
+    }
+
+    private function withLightFooterLinkColor(string $tag): string
+    {
+        if (preg_match('/\bstyle\s*=\s*("|\')(.*?)\1/is', $tag, $styleMatch) === 1) {
+            $quote = $styleMatch[1];
+            $style = $this->replaceStandaloneColor((string) $styleMatch[2], '#d0f9fb');
+
+            return preg_replace(
+                '/\bstyle\s*=\s*("|\')(.*?)\1/is',
+                'style='.$quote.$style.$quote,
+                $tag,
+                1
+            ) ?? $tag;
+        }
+
+        return preg_replace('/^<a\b/i', '<a style="color:#d0f9fb"', $tag, 1) ?? $tag;
+    }
+
+    private function replaceStandaloneColor(string $style, string $color): string
+    {
+        $parts = array_map('trim', explode(';', $style));
+        $out = [];
+        $replaced = false;
+
+        foreach ($parts as $part) {
+            if ($part === '') {
+                continue;
+            }
+
+            if (preg_match('/^color\s*:/i', $part) === 1) {
+                $out[] = 'color:'.$color;
+                $replaced = true;
+                continue;
+            }
+
+            $out[] = $part;
+        }
+
+        if (! $replaced) {
+            $out[] = 'color:'.$color;
+        }
+
+        return implode(';', $out);
     }
 }

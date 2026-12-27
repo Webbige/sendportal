@@ -463,6 +463,7 @@ class GenerateMailingTest extends TestCase
         $this->assertStringContainsString('Body only', $html);
         $this->assertStringContainsString('<a href="{{unsubscribe_url}}"', $html);
         $this->assertStringContainsString('Uitschrijven', $html);
+        $this->assertStringContainsString('color:#d0f9fb', $html);
         $this->assertSame(1, substr_count($html, '{{unsubscribe_url}}'));
     }
 
@@ -500,5 +501,52 @@ class GenerateMailingTest extends TestCase
         $this->assertSame(1, substr_count($html, '{{unsubscribe_url}}'));
         $this->assertStringContainsString('Unsubscribe', $html);
         $this->assertStringNotContainsString('Uitschrijven', $html);
+        $this->assertStringContainsString('color:#d0f9fb', $html);
+    }
+
+    #[Test]
+    public function generate_lightens_mailto_and_unsubscribe_links_on_a_dark_footer(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => json_encode([
+                            'subject' => 'Dark footer',
+                            'html' => '<html><body>'
+                                .'<a href="mailto:body@example.com" style="color:#006b82;">Body mail</a>'
+                                .'<table><tr><td style="background:#191919;color:#d0d0d0;">'
+                                .'<a href="mailto:info@example.com">info@</a> '
+                                .'<a href="{{unsubscribe_url}}" style="color:#666666;">Uitschrijven</a>'
+                                .'</td></tr></table></body></html>',
+                        ], JSON_THROW_ON_ERROR),
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'A short promotional email about our spring sale event.',
+        ]);
+
+        $response->assertOk();
+        $html = (string) $response->json('html');
+        $this->assertStringContainsString('href="mailto:body@example.com" style="color:#006b82;"', $html);
+        $this->assertStringContainsString('color:#d0f9fb', $html);
+        $this->assertStringNotContainsString('color:#666666', $html);
+        $this->assertMatchesRegularExpression(
+            '/<a[^>]+mailto:info@example\.com[^>]*>|<a[^>]+color:#d0f9fb[^>]+mailto:info@example\.com/i',
+            $html
+        );
+        $this->assertStringContainsString('<a style="color:#d0f9fb" href="mailto:info@example.com">', $html);
     }
 }
