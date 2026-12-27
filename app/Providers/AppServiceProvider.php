@@ -125,8 +125,11 @@ class AppServiceProvider extends ServiceProvider
             $skills = collect();
             $defaultId = null;
 
-            if (Schema::hasTable('ai_skills')) {
+            $workspaceId = (int) (auth()->user()?->currentWorkspaceId() ?: 0);
+
+            if (Schema::hasTable('ai_skills') && $workspaceId > 0) {
                 $skills = AiSkill::query()
+                    ->forWorkspace($workspaceId)
                     ->orderByDesc('is_default')
                     ->orderBy('name')
                     ->get(['id', 'name', 'is_default']);

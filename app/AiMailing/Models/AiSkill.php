@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\AiMailing\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Sendportal\Base\Facades\Sendportal;
 
 /**
  * Local registry of Anthropic Skills usable by the AI mailing generator.
  *
  * @property int $id
+ * @property int $workspace_id
  * @property string $name
  * @property string $anthropic_skill_id
  * @property string $version
@@ -20,6 +23,7 @@ class AiSkill extends Model
     protected $table = 'ai_skills';
 
     protected $fillable = [
+        'workspace_id',
         'name',
         'anthropic_skill_id',
         'version',
@@ -29,8 +33,27 @@ class AiSkill extends Model
     protected function casts(): array
     {
         return [
+            'workspace_id' => 'int',
             'is_default' => 'bool',
         ];
+    }
+
+    public function scopeForWorkspace(Builder $query, int $workspaceId): Builder
+    {
+        return $query->where('workspace_id', $workspaceId);
+    }
+
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $workspaceId = (int) Sendportal::currentWorkspaceId();
+
+        if ($workspaceId < 1) {
+            return null;
+        }
+
+        return $this->where($field ?? $this->getRouteKeyName(), $value)
+            ->where('workspace_id', $workspaceId)
+            ->first();
     }
 
     /**
@@ -69,10 +92,15 @@ class AiSkill extends Model
 
     public static function markDefault(?self $skill): void
     {
-        static::query()->where('is_default', true)->update(['is_default' => false]);
-
-        if ($skill) {
-            $skill->forceFill(['is_default' => true])->save();
+        if (! $skill) {
+            return;
         }
+
+        static::query()
+            ->where('workspace_id', $skill->workspace_id)
+            ->where('is_default', true)
+            ->update(['is_default' => false]);
+
+        $skill->forceFill(['is_default' => true])->save();
     }
 }

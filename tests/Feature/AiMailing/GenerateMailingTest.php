@@ -115,13 +115,6 @@ class GenerateMailingTest extends TestCase
             'services.anthropic.code_execution_tool' => 'code_execution_20250825',
         ]);
 
-        $skill = AiSkill::query()->create([
-            'name' => 'Wim skill',
-            'anthropic_skill_id' => 'skill_01AbCdEfGhIjKlMnOpQrStUv',
-            'version' => 'latest',
-            'is_default' => true,
-        ]);
-
         Http::fake([
             'api.anthropic.test/*' => Http::response([
                 'content' => [
@@ -138,6 +131,14 @@ class GenerateMailingTest extends TestCase
 
         $user = $this->createUserWithWorkspace();
         $this->loginUser($user);
+
+        $skill = AiSkill::query()->create([
+            'workspace_id' => (int) $user->currentWorkspaceId(),
+            'name' => 'Wim skill',
+            'anthropic_skill_id' => 'skill_01AbCdEfGhIjKlMnOpQrStUv',
+            'version' => 'latest',
+            'is_default' => true,
+        ]);
 
         $response = $this->postJson(route('ai-mailing.generate'), [
             'brief' => 'Spring sale newsletter for outdoor gear customers with 20% off.',
@@ -335,13 +336,6 @@ class GenerateMailingTest extends TestCase
             'services.anthropic.skill_max_tokens' => 16000,
         ]);
 
-        $skill = AiSkill::query()->create([
-            'name' => 'Nieuwsbrief',
-            'anthropic_skill_id' => 'skill_01TestSkillxxxxxxxxxxxxx',
-            'version' => 'latest',
-            'is_default' => false,
-        ]);
-
         $mailingJson = json_encode([
             'subject' => 'Lente-actie',
             'html' => '<html><body><table><tr><td>From tool stdout</td></tr></table></body></html>',
@@ -372,6 +366,14 @@ class GenerateMailingTest extends TestCase
         $user = $this->createUserWithWorkspace();
         $this->loginUser($user);
 
+        $skill = AiSkill::query()->create([
+            'workspace_id' => (int) $user->currentWorkspaceId(),
+            'name' => 'Nieuwsbrief',
+            'anthropic_skill_id' => 'skill_01TestSkillxxxxxxxxxxxxx',
+            'version' => 'latest',
+            'is_default' => false,
+        ]);
+
         $response = $this->postJson(route('ai-mailing.generate'), [
             'brief' => 'Maak een nieuwsbrief gebaseerd op https://www.example.com/lente-actie met 20% korting.',
             'language' => 'nl',
@@ -398,13 +400,6 @@ class GenerateMailingTest extends TestCase
             'services.anthropic.base_url' => 'https://api.anthropic.test',
         ]);
 
-        $skill = AiSkill::query()->create([
-            'name' => 'Nieuwsbrief',
-            'anthropic_skill_id' => 'skill_01AnotherTestxxxxxxxxxx',
-            'version' => 'latest',
-            'is_default' => false,
-        ]);
-
         Http::fake([
             'api.anthropic.test/*' => Http::response([
                 'stop_reason' => 'max_tokens',
@@ -419,6 +414,14 @@ class GenerateMailingTest extends TestCase
 
         $user = $this->createUserWithWorkspace();
         $this->loginUser($user);
+
+        $skill = AiSkill::query()->create([
+            'workspace_id' => (int) $user->currentWorkspaceId(),
+            'name' => 'Nieuwsbrief',
+            'anthropic_skill_id' => 'skill_01AnotherTestxxxxxxxxxx',
+            'version' => 'latest',
+            'is_default' => false,
+        ]);
 
         $response = $this->postJson(route('ai-mailing.generate'), [
             'brief' => 'Maak een nieuwsbrief gebaseerd op https://www.example.com/lente-actie met 20% korting.',
@@ -548,5 +551,32 @@ class GenerateMailingTest extends TestCase
             $html
         );
         $this->assertStringContainsString('<a style="color:#d0f9fb" href="mailto:info@example.com">', $html);
+    }
+
+    #[Test]
+    public function skill_from_another_workspace_cannot_be_used_to_generate(): void
+    {
+        [$workspaceA] = $this->createUserAndWorkspace();
+        $foreignSkill = AiSkill::query()->create([
+            'workspace_id' => $workspaceA->id,
+            'name' => 'Doppia Vu only skill',
+            'anthropic_skill_id' => 'skill_01ForeignWorkspacexxxxxxxx',
+            'version' => 'latest',
+            'is_default' => true,
+        ]);
+
+        $userB = $this->createUserWithWorkspace();
+        $this->loginUser($userB);
+
+        Http::fake();
+
+        $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'Spring sale newsletter for outdoor gear customers with 20% off.',
+            'skill_id' => $foreignSkill->id,
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['skill_id']);
+
+        Http::assertNothingSent();
     }
 }

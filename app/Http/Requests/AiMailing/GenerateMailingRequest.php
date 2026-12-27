@@ -7,6 +7,7 @@ namespace App\Http\Requests\AiMailing;
 use App\AiMailing\Models\AiSkill;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Sendportal\Base\Facades\Sendportal;
 
 class GenerateMailingRequest extends FormRequest
 {
@@ -24,7 +25,14 @@ class GenerateMailingRequest extends FormRequest
             'brief' => ['required', 'string', 'min:10', 'max:4000'],
             'tone' => ['nullable', 'string', 'max:80'],
             'language' => ['nullable', 'string', Rule::in(['en', 'nl', 'EN', 'NL'])],
-            'skill_id' => ['nullable', 'integer', 'exists:ai_skills,id'],
+            'skill_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('ai_skills', 'id')->where(
+                    'workspace_id',
+                    (int) Sendportal::currentWorkspaceId()
+                ),
+            ],
         ];
     }
 
@@ -36,7 +44,9 @@ class GenerateMailingRequest extends FormRequest
         $skill = null;
 
         if ($this->filled('skill_id')) {
-            $skill = AiSkill::query()->find((int) $this->input('skill_id'));
+            $skill = AiSkill::query()
+                ->forWorkspace((int) Sendportal::currentWorkspaceId())
+                ->find((int) $this->input('skill_id'));
         }
 
         return [
