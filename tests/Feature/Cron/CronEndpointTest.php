@@ -172,12 +172,10 @@ class CronEndpointTest extends TestCase
         ]);
         $this->assertNotNull($draft->id);
 
-        $ids = [$pending->id, $draft->id];
-
-        $this->mock(DispatchMessage::class, function ($mock) use ($ids) {
+        $this->mock(DispatchMessage::class, function ($mock) use ($pending) {
             $mock->shouldReceive('handle')
-                ->twice()
-                ->with(Mockery::on(fn (Message $message) => in_array($message->id, $ids, true)));
+                ->once()
+                ->with(Mockery::on(fn (Message $message) => $message->id === $pending->id));
         });
 
         $this->expectCronArtisanCalls();
