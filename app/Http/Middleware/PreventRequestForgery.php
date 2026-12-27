@@ -12,6 +12,6 @@ class PreventRequestForgery extends Middleware
      * @var array
      */
     protected $except = [
-        //
+        'subscribe/embed',
     ];
 }

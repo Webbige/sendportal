@@ -59,4 +59,20 @@ return [
     |
     */
     'cron_secret' => env('CRON_SECRET', ''),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Public website signup
+    |--------------------------------------------------------------------------
+    |
+    | Guest form at GET/POST /subscribe (defaults to Doppia Vu). Cross-site
+    | WordPress forms POST JSON/form data to /subscribe/embed with a per-
+    | workspace signup_token. Same subscriber + tag write path as the API.
+    | There is no double opt-in in the product, so signup is immediate.
+    |
+    */
+    'public_subscribe' => [
+        'workspace_name' => env('SENDPORTAL_PUBLIC_SUBSCRIBE_WORKSPACE', 'Doppia Vu'),
+        'tag_name' => env('SENDPORTAL_PUBLIC_SUBSCRIBE_TAG', 'Websitebezoekers'),
+    ],
 ];

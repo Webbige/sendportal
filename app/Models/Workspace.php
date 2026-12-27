@@ -18,6 +18,7 @@ use Sendportal\Base\Models\BaseModel;
  * @property int $id
  * @property int $owner_id
  * @property string $name
+ * @property string|null $signup_token
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property User $owner
@@ -50,6 +51,7 @@ class Workspace extends BaseModel
      * @var array
      */
     protected $hidden = [
+        'signup_token',
         'card_brand',
         'card_last_four',
         'card_country',
@@ -73,6 +75,34 @@ class Workspace extends BaseModel
             'owner_id' => 'int',
             'trial_ends_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(static function (Workspace $workspace): void {
+            if (filled($workspace->signup_token)) {
+                return;
+            }
+
+            do {
+                $workspace->signup_token = bin2hex(random_bytes(16));
+            } while (static::query()->where('signup_token', $workspace->signup_token)->exists());
+        });
+    }
+
+    public function ensureSignupToken(): string
+    {
+        if (filled($this->signup_token)) {
+            return (string) $this->signup_token;
+        }
+
+        do {
+            $token = bin2hex(random_bytes(16));
+        } while (static::query()->where('signup_token', $token)->exists());
+
+        $this->forceFill(['signup_token' => $token])->save();
+
+        return $token;
     }
 
     /**

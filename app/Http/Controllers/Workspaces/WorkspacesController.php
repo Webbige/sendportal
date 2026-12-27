@@ -10,6 +10,7 @@ use App\Http\Requests\Workspaces\WorkspaceStoreRequest;
 use App\Http\Requests\Workspaces\WorkspaceUpdateRequest;
 use App\Models\Workspace;
 use App\Repositories\WorkspacesRepository;
+use App\Services\Subscriptions\PublicSubscribeService;
 use App\Services\Workspaces\CreateWorkspace;
 use Exception;
 use Illuminate\Contracts\View\View as ViewContract;
@@ -55,10 +56,17 @@ class WorkspacesController extends Controller
         return redirect()->route('workspaces.index');
     }
 
-    public function edit(Workspace $workspace): ViewContract
+    public function edit(Workspace $workspace, PublicSubscribeService $subscribe): ViewContract
     {
+        $defaultWorkspace = trim((string) config('sendportal-host.public_subscribe.workspace_name', ''));
+        $hostedSignupUrl = $defaultWorkspace !== '' && $workspace->name === $defaultWorkspace
+            ? route('public.subscribe')
+            : null;
+
         return view('workspaces.edit', [
             'workspace' => $workspace,
+            'signupSnippet' => $subscribe->embedSnippet($workspace),
+            'hostedSignupUrl' => $hostedSignupUrl,
         ]);
     }
 
