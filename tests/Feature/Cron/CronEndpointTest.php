@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cron;
 
+use App\Console\Kernel as ConsoleKernel;
+use Illuminate\Contracts\Console\Kernel as ConsoleKernelContract;
 use Illuminate\Support\Facades\Artisan;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionProperty;
+use Sendportal\Base\Console\Commands\CampaignDispatchCommand;
 use Tests\TestCase;
 
 class CronEndpointTest extends TestCase
@@ -99,6 +103,28 @@ class CronEndpointTest extends TestCase
         $artisan->shouldReceive('call')->with('queue:work', \Mockery::any())->never();
 
         $this->get('/cron/'.self::SECRET)->assertOk();
+    }
+
+    #[Test]
+    public function campaign_dispatch_command_is_registered_on_the_app_kernel(): void
+    {
+        $kernel = $this->app->make(ConsoleKernelContract::class);
+        $this->assertInstanceOf(ConsoleKernel::class, $kernel);
+
+        $property = new ReflectionProperty(ConsoleKernel::class, 'commands');
+        $property->setAccessible(true);
+
+        $this->assertContains(CampaignDispatchCommand::class, $property->getValue($kernel));
+    }
+
+    #[Test]
+    public function valid_token_runs_real_artisan_commands_and_returns_ok(): void
+    {
+        $response = $this->get('/cron/'.self::SECRET);
+
+        $response->assertOk();
+        $this->assertSame('ok', $response->getContent());
+        $response->assertHeader('Content-Type', 'text/plain; charset=UTF-8');
     }
 
     #[Test]
