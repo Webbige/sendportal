@@ -147,6 +147,8 @@ class GenerateMailingTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('subject', 'Skill subject');
+        $this->assertStringContainsString('{{unsubscribe_url}}', (string) $response->json('html'));
+        $this->assertStringContainsString('Uitschrijven', (string) $response->json('html'));
 
         Http::assertSent(function ($request) {
             $data = $request->data();
@@ -425,5 +427,78 @@ class GenerateMailingTest extends TestCase
 
         $response->assertStatus(422);
         $this->assertStringContainsString('tokens', strtolower((string) $response->json('message')));
+    }
+
+    #[Test]
+    public function generate_injects_unsubscribe_footer_when_claude_omits_the_tag(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => json_encode([
+                            'subject' => 'No footer',
+                            'html' => '<html><body><table><tr><td>Body only</td></tr></table></body></html>',
+                        ], JSON_THROW_ON_ERROR),
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'A short promotional email about our spring sale event.',
+        ]);
+
+        $response->assertOk();
+        $html = (string) $response->json('html');
+        $this->assertStringContainsString('Body only', $html);
+        $this->assertStringContainsString('<a href="{{unsubscribe_url}}"', $html);
+        $this->assertStringContainsString('Uitschrijven', $html);
+        $this->assertSame(1, substr_count($html, '{{unsubscribe_url}}'));
+    }
+
+    #[Test]
+    public function generate_does_not_duplicate_an_existing_unsubscribe_tag(): void
+    {
+        config([
+            'services.anthropic.api_key' => 'test-key-not-real',
+            'services.anthropic.base_url' => 'https://api.anthropic.test',
+        ]);
+
+        Http::fake([
+            'api.anthropic.test/*' => Http::response([
+                'content' => [
+                    [
+                        'type' => 'text',
+                        'text' => json_encode([
+                            'subject' => 'Has footer',
+                            'html' => '<html><body><table><tr><td>Body</td></tr></table><a href="{{unsubscribe_url}}">Unsubscribe</a></body></html>',
+                        ], JSON_THROW_ON_ERROR),
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $response = $this->postJson(route('ai-mailing.generate'), [
+            'brief' => 'A short promotional email about our spring sale event.',
+        ]);
+
+        $response->assertOk();
+        $html = (string) $response->json('html');
+        $this->assertSame(1, substr_count($html, '{{unsubscribe_url}}'));
+        $this->assertStringContainsString('Unsubscribe', $html);
+        $this->assertStringNotContainsString('Uitschrijven', $html);
     }
 }

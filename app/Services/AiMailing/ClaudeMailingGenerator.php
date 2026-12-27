@@ -134,6 +134,7 @@ class ClaudeMailingGenerator
         $parsed = $this->parseResponseContent($body, $apiKey, $baseUrl);
 
         $html = $this->sanitizeEmailHtml((string) ($parsed['html'] ?? ''));
+        $html = $this->ensureUnsubscribeFooter($html);
         $subject = trim((string) ($parsed['subject'] ?? ''));
 
         if ($html === '') {
@@ -401,7 +402,7 @@ Email HTML rules:
 - Inline CSS only; no <script>, no <iframe>, no external stylesheets
 - No forms, tracking pixels you invent, or remote JS
 - Use web-safe fonts and solid colors suitable for email clients
-- Include a simple footer with an unsubscribe link using the literal merge tag {{unsubscribe_url}}
+- Always include this exact footer link (literal merge tag, do not invent a URL): <a href="{{unsubscribe_url}}">Uitschrijven</a>
 - Optional personalization merge tags when natural: {{first_name}}, {{email}}
 - Do not invent company facts beyond the brief
 - Output must be ready to paste into an HTML email editor
@@ -624,5 +625,26 @@ PROMPT;
         $html = preg_replace('#javascript\s*:#i', '', $html) ?? $html;
 
         return trim($html);
+    }
+
+    /**
+     * Nieuwsbrief / Claude may omit the SendPortal merge tag. Inject a footer
+     * so generate output always has a working unsubscribe href.
+     */
+    private function ensureUnsubscribeFooter(string $html): string
+    {
+        if ($html === '' || stripos($html, '{{unsubscribe_url}}') !== false) {
+            return $html;
+        }
+
+        $footer = '<p style="margin:16px 0 0;text-align:center;font-size:12px;line-height:1.6;">'
+            .'<a href="{{unsubscribe_url}}" style="color:#666666;text-decoration:underline;">Uitschrijven</a>'
+            .'</p>';
+
+        if (preg_match('/<\/body>/i', $html) === 1) {
+            return preg_replace('/<\/body>/i', $footer.'</body>', $html, 1) ?? ($html.$footer);
+        }
+
+        return $html.$footer;
     }
 }
