@@ -10,6 +10,7 @@ use App\Http\Controllers\Campaigns\CampaignPreviewHtmlController;
 use App\Http\Controllers\Auth\ApiTokenController;
 use App\Http\Controllers\Credits\HistoryController as CreditsHistoryController;
 use App\Http\Controllers\CronController;
+use App\Http\Controllers\Messages\DeleteSelectedDraftsController;
 use App\Http\Controllers\Suppression\OverviewController as SuppressionOverviewController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\OwnsCurrentWorkspace;
@@ -129,6 +130,9 @@ Route::namespace('Workspaces')->middleware(
 Route::middleware(['auth', 'verified', RequireWorkspace::class])->group(
     static function () {
         Sendportal::webRoutes();
+
+        Route::post('messages/delete-selected', DeleteSelectedDraftsController::class)
+            ->name('sendportal.messages.delete-selected');
 
         // Alias: mailing lists are Tags in SendPortal core (`/tags`).
         Route::get('lists', static fn () => redirect()->route('sendportal.tags.index'))
