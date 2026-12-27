@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\ApiTokenController;
 use App\Http\Controllers\Credits\HistoryController as CreditsHistoryController;
 use App\Http\Controllers\CronController;
 use App\Http\Controllers\Messages\DeleteSelectedDraftsController;
+use App\Http\Controllers\Subscriptions\PublicSubscribeController;
 use App\Http\Controllers\Suppression\OverviewController as SuppressionOverviewController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\OwnsCurrentWorkspace;
@@ -185,5 +186,11 @@ Route::middleware(['auth', 'verified', EnsureUserIsAdmin::class])
         $router->put('{aiSkill}', [AiSkillController::class, 'update'])->name('update');
         $router->delete('{aiSkill}', [AiSkillController::class, 'destroy'])->name('destroy');
     });
+
+// Public visitor signup (no auth). Uses subscriber + tag, same write path as the API.
+Route::get('subscribe', [PublicSubscribeController::class, 'show'])->name('public.subscribe');
+Route::post('subscribe', [PublicSubscribeController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('public.subscribe.store');
 
 Sendportal::publicWebRoutes();
