@@ -17,6 +17,7 @@ class CronEndpointTest extends TestCase
         parent::setUp();
 
         config(['sendportal-host.cron_secret' => self::SECRET]);
+        config(['queue.default' => 'sync']);
     }
 
     #[Test]
@@ -42,9 +43,18 @@ class CronEndpointTest extends TestCase
     }
 
     #[Test]
-    public function valid_path_token_runs_schedule_and_queue_then_returns_ok(): void
+    public function missing_token_does_not_run_artisan(): void
     {
-        $this->expectCronArtisanCalls();
+        $artisan = Artisan::partialMock();
+        $artisan->shouldReceive('call')->never();
+
+        $this->get('/cron')->assertNotFound();
+    }
+
+    #[Test]
+    public function valid_path_token_runs_schedule_and_campaign_dispatch_then_returns_ok(): void
+    {
+        $this->expectSyncCronArtisanCalls();
 
         $response = $this->get('/cron/'.self::SECRET);
 
@@ -56,7 +66,7 @@ class CronEndpointTest extends TestCase
     #[Test]
     public function valid_query_token_returns_ok(): void
     {
-        $this->expectCronArtisanCalls();
+        $this->expectSyncCronArtisanCalls();
 
         $response = $this->get('/cron?token='.self::SECRET);
 
@@ -67,7 +77,7 @@ class CronEndpointTest extends TestCase
     #[Test]
     public function valid_head_request_returns_ok(): void
     {
-        $this->expectCronArtisanCalls();
+        $this->expectSyncCronArtisanCalls();
 
         $this->call('HEAD', '/cron/'.self::SECRET)->assertOk();
     }
@@ -75,26 +85,56 @@ class CronEndpointTest extends TestCase
     #[Test]
     public function guest_can_hit_cron_without_login(): void
     {
-        $this->expectCronArtisanCalls();
+        $this->expectSyncCronArtisanCalls();
 
         $this->get('/cron/'.self::SECRET)->assertOk();
     }
 
-    private function expectCronArtisanCalls(): void
+    #[Test]
+    public function sync_queue_does_not_start_a_worker(): void
+    {
+        $artisan = Artisan::partialMock();
+        $artisan->shouldReceive('call')->once()->ordered()->with('schedule:run')->andReturn(0);
+        $artisan->shouldReceive('call')->once()->ordered()->with('sp:campaigns:dispatch')->andReturn(0);
+        $artisan->shouldReceive('call')->with('queue:work', \Mockery::any())->never();
+
+        $this->get('/cron/'.self::SECRET)->assertOk();
+    }
+
+    #[Test]
+    public function async_queue_drains_message_dispatch_queue(): void
+    {
+        config(['queue.default' => 'database']);
+
+        $artisan = Artisan::partialMock();
+        $artisan->shouldReceive('call')->once()->ordered()->with('schedule:run')->andReturn(0);
+        $artisan->shouldReceive('call')->once()->ordered()->with('sp:campaigns:dispatch')->andReturn(0);
+        $artisan->shouldReceive('call')->once()->ordered()->with('queue:work', [
+            '--queue' => 'sendportal-message-dispatch',
+            '--stop-when-empty' => true,
+            '--max-time' => 50,
+        ])->andReturn(0);
+
+        $response = $this->get('/cron/'.self::SECRET);
+
+        $response->assertOk();
+        $this->assertSame('ok', $response->getContent());
+    }
+
+    private function expectSyncCronArtisanCalls(): void
     {
         $artisan = Artisan::partialMock();
 
         $artisan->shouldReceive('call')
             ->once()
+            ->ordered()
             ->with('schedule:run')
             ->andReturn(0);
 
         $artisan->shouldReceive('call')
             ->once()
-            ->with('queue:work', [
-                '--stop-when-empty' => true,
-                '--max-time' => 50,
-            ])
+            ->ordered()
+            ->with('sp:campaigns:dispatch')
             ->andReturn(0);
     }
 }
