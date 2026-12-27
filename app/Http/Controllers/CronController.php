@@ -7,12 +7,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Artisan;
+use Sendportal\Base\Models\Campaign;
+use Sendportal\Base\Models\Message;
+use Sendportal\Base\Services\Messages\DispatchMessage;
+use Throwable;
 
 /**
  * Secret HTTP cron for hosts without crontab (e.g. one.com + cron-job.org).
  */
 class CronController extends Controller
 {
+    private const PENDING_MESSAGE_LIMIT = 200;
+
     public function __invoke(Request $request, ?string $token = null): Response
     {
         $secret = (string) config('sendportal-host.cron_secret', '');
@@ -24,15 +30,51 @@ class CronController extends Controller
 
         Artisan::call('schedule:run');
         Artisan::call('sp:campaigns:dispatch');
-        Artisan::call('queue:work', [
-            '--queue' => 'sendportal-message-dispatch',
-            '--stop-when-empty' => true,
-            '--max-time' => 50,
-        ]);
+        $this->sendPendingCampaignMessages();
+        $this->drainMessageDispatchQueue();
 
         return response('ok', 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    /**
+     * CompleteCampaign marks the campaign sent before queued MessageDispatchHandler
+     * jobs run. HTTP Artisan::call('queue:work') does not reliably process those
+     * jobs on FPM, so send unsent campaign messages inline.
+     */
+    private function sendPendingCampaignMessages(): void
+    {
+        $dispatch = app(DispatchMessage::class);
+
+        Message::query()
+            ->whereNull('sent_at')
+            ->whereNull('queued_at')
+            ->where('source_type', Campaign::class)
+            ->orderBy('id')
+            ->limit(self::PENDING_MESSAGE_LIMIT)
+            ->get()
+            ->each(function (Message $message) use ($dispatch): void {
+                try {
+                    $dispatch->handle($message);
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
+            });
+    }
+
+    private function drainMessageDispatchQueue(): void
+    {
+        try {
+            Artisan::call('queue:work', [
+                '--queue' => 'sendportal-message-dispatch,default',
+                '--stop-when-empty' => true,
+                '--max-time' => 50,
+                '--sleep' => 0,
+            ]);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 }
