@@ -267,7 +267,25 @@ class PublicSubscribeTest extends TestCase
             ->assertOk()
             ->assertSee('sendportal-signup', false)
             ->assertSee($workspace->fresh()->signup_token, false)
-            ->assertSee('/subscribe/embed', false);
+            ->assertSee('/subscribe/embed', false)
+            ->assertSee('Plak dit formulier in de website van deze workspace', false)
+            ->assertSee('tag Websitebezoekers', false)
+            ->assertSee('alleen voor Doppia Vu', false)
+            ->assertDontSee('href="'.route('public.subscribe').'"', false);
+    }
+
+    #[Test]
+    public function doppia_vu_edit_links_the_hosted_subscribe_page(): void
+    {
+        [$workspace, $user] = $this->createUserAndWorkspace();
+        $workspace->forceFill(['name' => 'Doppia Vu'])->save();
+        $this->configureSignup();
+        $this->loginUser($user);
+
+        $this->get(route('workspaces.edit', $workspace))
+            ->assertOk()
+            ->assertSee('href="'.route('public.subscribe').'"', false)
+            ->assertSee('sendportal-signup', false);
     }
 
     private function doppiaWorkspace(): Workspace

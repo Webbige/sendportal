@@ -58,9 +58,15 @@ class WorkspacesController extends Controller
 
     public function edit(Workspace $workspace, PublicSubscribeService $subscribe): ViewContract
     {
+        $defaultWorkspace = trim((string) config('sendportal-host.public_subscribe.workspace_name', ''));
+        $hostedSignupUrl = $defaultWorkspace !== '' && $workspace->name === $defaultWorkspace
+            ? route('public.subscribe')
+            : null;
+
         return view('workspaces.edit', [
             'workspace' => $workspace,
             'signupSnippet' => $subscribe->embedSnippet($workspace),
+            'hostedSignupUrl' => $hostedSignupUrl,
         ]);
     }
 
