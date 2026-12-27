@@ -53,9 +53,8 @@ return [
     | Token for GET /cron/{token} (and GET /cron?token=). Empty disables the
     | endpoint. Used when the host has no crontab; an external pinger hits
     | the URL every minute. A valid token runs schedule:run, then
-    | sp:campaigns:dispatch (queued campaigns). If the queue driver is not
-    | sync, it also drains sendportal-message-dispatch. Wrong/missing token
-    | is 404.
+    | sp:campaigns:dispatch (queued campaigns), then always drains
+    | sendportal-message-dispatch. Wrong/missing token is 404.
     |
     */
     'cron_secret' => env('CRON_SECRET', ''),

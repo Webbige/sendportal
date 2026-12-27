@@ -95,12 +95,9 @@ class CronEndpointTest extends TestCase
     }
 
     #[Test]
-    public function sync_queue_does_not_start_a_worker(): void
+    public function sync_queue_still_drains_message_dispatch_queue(): void
     {
-        $artisan = Artisan::partialMock();
-        $artisan->shouldReceive('call')->once()->ordered()->with('schedule:run')->andReturn(0);
-        $artisan->shouldReceive('call')->once()->ordered()->with('sp:campaigns:dispatch')->andReturn(0);
-        $artisan->shouldReceive('call')->with('queue:work', \Mockery::any())->never();
+        $this->expectCronArtisanCalls();
 
         $this->get('/cron/'.self::SECRET)->assertOk();
     }
@@ -132,14 +129,7 @@ class CronEndpointTest extends TestCase
     {
         config(['queue.default' => 'database']);
 
-        $artisan = Artisan::partialMock();
-        $artisan->shouldReceive('call')->once()->ordered()->with('schedule:run')->andReturn(0);
-        $artisan->shouldReceive('call')->once()->ordered()->with('sp:campaigns:dispatch')->andReturn(0);
-        $artisan->shouldReceive('call')->once()->ordered()->with('queue:work', [
-            '--queue' => 'sendportal-message-dispatch',
-            '--stop-when-empty' => true,
-            '--max-time' => 50,
-        ])->andReturn(0);
+        $this->expectCronArtisanCalls();
 
         $response = $this->get('/cron/'.self::SECRET);
 
@@ -148,6 +138,11 @@ class CronEndpointTest extends TestCase
     }
 
     private function expectSyncCronArtisanCalls(): void
+    {
+        $this->expectCronArtisanCalls();
+    }
+
+    private function expectCronArtisanCalls(): void
     {
         $artisan = Artisan::partialMock();
 
@@ -161,6 +156,16 @@ class CronEndpointTest extends TestCase
             ->once()
             ->ordered()
             ->with('sp:campaigns:dispatch')
+            ->andReturn(0);
+
+        $artisan->shouldReceive('call')
+            ->once()
+            ->ordered()
+            ->with('queue:work', [
+                '--queue' => 'sendportal-message-dispatch',
+                '--stop-when-empty' => true,
+                '--max-time' => 50,
+            ])
             ->andReturn(0);
     }
 }
