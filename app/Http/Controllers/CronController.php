@@ -40,9 +40,10 @@ class CronController extends Controller
     }
 
     /**
-     * CompleteCampaign marks the campaign sent before queued MessageDispatchHandler
-     * jobs run. HTTP Artisan::call('queue:work') does not reliably process those
-     * jobs on FPM, so send unsent campaign messages inline.
+     * CompleteCampaign marks the campaign sent before MessageDispatchHandler runs.
+     * HTTP queue:work on FPM does not reliably set sent_at. Queue draft (the send
+     * form default) writes queued_at and never fires a dispatch job, so unsent
+     * campaign rows are sent inline regardless of queued_at.
      */
     private function sendPendingCampaignMessages(): void
     {
@@ -50,7 +51,6 @@ class CronController extends Controller
 
         Message::query()
             ->whereNull('sent_at')
-            ->whereNull('queued_at')
             ->where('source_type', Campaign::class)
             ->orderBy('id')
             ->limit(self::PENDING_MESSAGE_LIMIT)
