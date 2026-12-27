@@ -40,14 +40,54 @@ class WorkspacesControllerTest extends TestCase
     }
 
     #[Test]
-    public function a_user_can_create_a_new_workspace()
+    public function a_non_admin_does_not_see_the_add_workspace_form()
     {
-        // given
         $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $this->get(route('workspaces.index'))
+            ->assertOk()
+            ->assertDontSee('id="create-workspace-name"', false)
+            ->assertDontSee(__('Add Workspace'), false);
+    }
+
+    #[Test]
+    public function a_non_admin_cannot_create_a_workspace()
+    {
+        $user = $this->createUserWithWorkspace();
+        $this->loginUser($user);
+
+        $this->post(route('workspaces.store'), [
+            'name' => 'Customer extra workspace',
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('workspaces', [
+            'name' => 'Customer extra workspace',
+            'owner_id' => $user->id,
+        ]);
+    }
+
+    #[Test]
+    public function an_admin_can_see_the_add_workspace_form()
+    {
+        $user = $this->createUserWithWorkspace();
+        $user->forceFill(['is_admin' => true])->save();
+        $this->loginUser($user);
+
+        $this->get(route('workspaces.index'))
+            ->assertOk()
+            ->assertSee('id="create-workspace-name"', false)
+            ->assertSee(__('Add Workspace'), false);
+    }
+
+    #[Test]
+    public function an_admin_can_create_a_new_workspace()
+    {
+        $user = $this->createUserWithWorkspace();
+        $user->forceFill(['is_admin' => true])->save();
 
         $newWorkspaceName = $this->faker->company();
 
-        // when
         $this->loginUser($user);
         $response = $this->post(
             route('workspaces.store'),
@@ -56,7 +96,6 @@ class WorkspacesControllerTest extends TestCase
             ]
         );
 
-        // then
         $response->assertRedirect(route('workspaces.index'));
 
         $this->assertDatabaseHas(

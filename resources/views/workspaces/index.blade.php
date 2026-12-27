@@ -114,6 +114,7 @@
                 </div>
             @endif
 
+            @if (auth()->user()->is_admin)
             <div class="card mt-3">
                 <div class="card-header">
                     <div class="card-header-inner">
@@ -141,6 +142,7 @@
                     </form>
                 </div>
             </div>
+            @endif
 
         </div>
     </div>

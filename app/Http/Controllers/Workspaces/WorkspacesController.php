@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Workspaces;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\OwnsRequestedWorkspace;
 use App\Http\Requests\Workspaces\WorkspaceStoreRequest;
 use App\Http\Requests\Workspaces\WorkspaceUpdateRequest;
@@ -34,6 +35,7 @@ class WorkspacesController extends Controller
             'edit',
             'update',
         ]);
+        $this->middleware(EnsureUserIsAdmin::class)->only(['store']);
     }
 
     public function index(Request $request): ViewContract
