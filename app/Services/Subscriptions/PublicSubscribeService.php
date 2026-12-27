@@ -21,9 +21,9 @@ class PublicSubscribeService
     ) {
     }
 
-    public function subscribe(string $email, ?string $firstName, ?string $lastName): void
+    public function subscribe(string $email, ?string $firstName, ?string $lastName, ?string $workspaceToken = null): void
     {
-        $workspace = $this->workspace();
+        $workspace = $this->workspace($workspaceToken);
         $tag = $this->tagFor($workspace->id);
 
         $data = [
@@ -42,8 +42,18 @@ class PublicSubscribeService
         $this->import->import($workspace->id, $data);
     }
 
-    public function workspace(): Workspace
+    public function workspace(?string $token = null): Workspace
     {
+        if ($token !== null && $token !== '') {
+            $workspace = Workspace::query()->where('signup_token', $token)->first();
+
+            if (! $workspace) {
+                throw new NotFoundHttpException();
+            }
+
+            return $workspace;
+        }
+
         $name = trim((string) config('sendportal-host.public_subscribe.workspace_name', ''));
 
         if ($name === '') {
@@ -57,6 +67,16 @@ class PublicSubscribeService
         }
 
         return $workspace;
+    }
+
+    public function embedSnippet(Workspace $workspace): string
+    {
+        $workspace->ensureSignupToken();
+
+        return trim(view('subscriptions.embed-form', [
+            'endpoint' => url('/subscribe/embed'),
+            'token' => $workspace->signup_token,
+        ])->render());
     }
 
     public function tagFor(int $workspaceId): Tag

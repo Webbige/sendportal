@@ -157,6 +157,119 @@ class PublicSubscribeTest extends TestCase
         $this->get(route('public.subscribe'))->assertNotFound();
     }
 
+    #[Test]
+    public function embed_posts_into_the_token_workspace_only(): void
+    {
+        $doppia = $this->doppiaWorkspace();
+        $cookies = Workspace::factory()->create(['name' => 'Cookies&Cloud']);
+
+        $this->postJson(route('public.subscribe.embed'), [
+            'workspace' => $cookies->signup_token,
+            'email' => 'cookies-visitor@example.com',
+        ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseHas('sendportal_subscribers', [
+            'workspace_id' => $cookies->id,
+            'email' => 'cookies-visitor@example.com',
+        ]);
+        $this->assertDatabaseMissing('sendportal_subscribers', [
+            'workspace_id' => $doppia->id,
+            'email' => 'cookies-visitor@example.com',
+        ]);
+        $this->assertTrue(
+            Subscriber::query()
+                ->where('workspace_id', $cookies->id)
+                ->where('email', 'cookies-visitor@example.com')
+                ->first()
+                ->tags()
+                ->where('name', 'Websitebezoekers')
+                ->exists()
+        );
+    }
+
+    #[Test]
+    public function embed_without_workspace_token_does_not_fall_back_to_doppia_vu(): void
+    {
+        $doppia = $this->doppiaWorkspace();
+
+        $this->postJson(route('public.subscribe.embed'), [
+            'email' => 'no-token@example.com',
+        ])->assertStatus(422);
+
+        $this->assertDatabaseMissing('sendportal_subscribers', [
+            'workspace_id' => $doppia->id,
+            'email' => 'no-token@example.com',
+        ]);
+    }
+
+    #[Test]
+    public function embed_with_unknown_token_is_not_found(): void
+    {
+        $doppia = $this->doppiaWorkspace();
+
+        $this->postJson(route('public.subscribe.embed'), [
+            'workspace' => str_repeat('a', 32),
+            'email' => 'unknown-token@example.com',
+        ])->assertNotFound();
+
+        $this->assertDatabaseMissing('sendportal_subscribers', [
+            'workspace_id' => $doppia->id,
+            'email' => 'unknown-token@example.com',
+        ]);
+    }
+
+    #[Test]
+    public function embed_does_not_require_csrf_and_allows_cross_origin(): void
+    {
+        $doppia = $this->doppiaWorkspace();
+
+        $this->withHeaders([
+            'Origin' => 'https://www.doppiavu.be',
+            'Accept' => 'application/json',
+        ])->post(route('public.subscribe.embed'), [
+            'workspace' => $doppia->signup_token,
+            'email' => 'cors-visitor@example.com',
+        ])
+            ->assertOk()
+            ->assertHeader('Access-Control-Allow-Origin', '*');
+    }
+
+    #[Test]
+    public function hosted_page_uses_workspace_token_when_specified(): void
+    {
+        $this->doppiaWorkspace();
+        $cookies = Workspace::factory()->create(['name' => 'Cookies&Cloud']);
+
+        $this->post(route('public.subscribe.store'), [
+            'workspace' => $cookies->signup_token,
+            'email' => 'hosted-cookies@example.com',
+        ])->assertRedirect(route('public.subscribe'));
+
+        $this->assertDatabaseHas('sendportal_subscribers', [
+            'workspace_id' => $cookies->id,
+            'email' => 'hosted-cookies@example.com',
+        ]);
+        $this->assertDatabaseMissing('sendportal_subscribers', [
+            'email' => 'hosted-cookies@example.com',
+            'workspace_id' => Workspace::query()->where('name', 'Doppia Vu')->value('id'),
+        ]);
+    }
+
+    #[Test]
+    public function workspace_edit_shows_the_paste_snippet(): void
+    {
+        [$workspace, $user] = $this->createUserAndWorkspace();
+        $this->loginUser($user);
+
+        $this->get(route('workspaces.edit', $workspace))
+            ->assertOk()
+            ->assertSee('sendportal-signup', false)
+            ->assertSee($workspace->fresh()->signup_token, false)
+            ->assertSee('/subscribe/embed', false);
+    }
+
     private function doppiaWorkspace(): Workspace
     {
         $this->configureSignup();

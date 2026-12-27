@@ -65,8 +65,9 @@ return [
     | Public website signup
     |--------------------------------------------------------------------------
     |
-    | Guest form at GET/POST /subscribe. SendPortal has no embeddable signup
-    | form; this uses the same subscriber + tag write path as the API.
+    | Guest form at GET/POST /subscribe (defaults to Doppia Vu). Cross-site
+    | WordPress forms POST JSON/form data to /subscribe/embed with a per-
+    | workspace signup_token. Same subscriber + tag write path as the API.
     | There is no double opt-in in the product, so signup is immediate.
     |
     */

@@ -192,5 +192,8 @@ Route::get('subscribe', [PublicSubscribeController::class, 'show'])->name('publi
 Route::post('subscribe', [PublicSubscribeController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('public.subscribe.store');
+Route::post('subscribe/embed', [PublicSubscribeController::class, 'embed'])
+    ->middleware('throttle:10,1')
+    ->name('public.subscribe.embed');
 
 Sendportal::publicWebRoutes();

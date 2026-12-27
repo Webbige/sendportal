@@ -30,6 +30,16 @@
                 </div>
             </div>
 
+            <div class="card mt-3">
+                <div class="card-header">
+                    {{ __('Website signup form') }}
+                </div>
+                <div class="card-body">
+                    <p>{{ __('Paste this HTML into a WordPress Custom HTML block. The host site CSS styles the form. Visitors stay on your website.') }}</p>
+                    <textarea class="form-control" rows="18" readonly onclick="this.select()">{{ $signupSnippet }}</textarea>
+                </div>
+            </div>
+
         </div>
     </div>
 @endsection
