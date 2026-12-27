@@ -269,7 +269,7 @@ class PublicSubscribeTest extends TestCase
             ->assertSee($workspace->fresh()->signup_token, false)
             ->assertSee('/subscribe/embed', false)
             ->assertSee('Plak dit formulier in de website van deze workspace', false)
-            ->assertSee('tag Websitebezoekers', false)
+            ->assertSee('lijst (tag) Websitebezoekers', false)
             ->assertSee('alleen voor Doppia Vu', false)
             ->assertDontSee('href="'.route('public.subscribe').'"', false);
     }

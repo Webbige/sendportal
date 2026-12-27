@@ -36,7 +36,7 @@
                 </div>
                 <div class="card-body">
                     <p>{{ __('Plak dit formulier in de website van deze workspace (in WordPress: een Custom HTML-blok). Bezoekers blijven op die site. De CSS van de website bepaalt de vormgeving.') }}</p>
-                    <p>{{ __('De eerste inschrijving maakt in deze workspace de tag Websitebezoekers aan. Daarna komen nieuwe aanmeldingen in dezelfde tag terecht.') }}</p>
+                    <p>{{ __('De eerste inschrijving maakt in deze workspace de lijst (tag) Websitebezoekers aan. Daarna komen nieuwe aanmeldingen in dezelfde lijst terecht.') }}</p>
                     <p>{{ __('Geef dit blok aan de webdesigner van de klant. Elk workspace heeft een eigen formulier; gebruik niet het formulier van een andere workspace.') }}</p>
                     @if ($hostedSignupUrl)
                         <p>
