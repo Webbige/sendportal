@@ -7,9 +7,14 @@ namespace Tests\Feature\Cron;
 use App\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernelContract;
 use Illuminate\Support\Facades\Artisan;
+use Mockery;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use Sendportal\Base\Console\Commands\CampaignDispatchCommand;
+use Sendportal\Base\Models\Campaign;
+use Sendportal\Base\Models\Message;
+use Sendportal\Base\Models\Subscriber;
+use Sendportal\Base\Services\Messages\DispatchMessage;
 use Tests\TestCase;
 
 class CronEndpointTest extends TestCase
@@ -137,6 +142,47 @@ class CronEndpointTest extends TestCase
         $this->assertSame('ok', $response->getContent());
     }
 
+    #[Test]
+    public function valid_token_sends_pending_campaign_messages(): void
+    {
+        [$workspace, $user] = $this->createUserAndWorkspace();
+        $this->loginUser($user);
+        $campaign = Campaign::factory()->sent()->create([
+            'workspace_id' => $workspace->id,
+        ]);
+        $subscriber = Subscriber::factory()->create([
+            'workspace_id' => $workspace->id,
+            'unsubscribed_at' => null,
+        ]);
+        $pending = Message::factory()->pending()->create([
+            'workspace_id' => $workspace->id,
+            'subscriber_id' => $subscriber->id,
+            'source_type' => Campaign::class,
+            'source_id' => $campaign->id,
+            'queued_at' => null,
+            'sent_at' => null,
+        ]);
+        $draft = Message::factory()->pending()->create([
+            'workspace_id' => $workspace->id,
+            'subscriber_id' => $subscriber->id,
+            'source_type' => Campaign::class,
+            'source_id' => $campaign->id,
+            'queued_at' => now(),
+            'sent_at' => null,
+        ]);
+        $this->assertNotNull($draft->id);
+
+        $this->mock(DispatchMessage::class, function ($mock) use ($pending) {
+            $mock->shouldReceive('handle')
+                ->once()
+                ->with(Mockery::on(fn (Message $message) => $message->id === $pending->id));
+        });
+
+        $this->expectCronArtisanCalls();
+
+        $this->get('/cron/'.self::SECRET)->assertOk();
+    }
+
     private function expectSyncCronArtisanCalls(): void
     {
         $this->expectCronArtisanCalls();
@@ -162,9 +208,10 @@ class CronEndpointTest extends TestCase
             ->once()
             ->ordered()
             ->with('queue:work', [
-                '--queue' => 'sendportal-message-dispatch',
+                '--queue' => 'sendportal-message-dispatch,default',
                 '--stop-when-empty' => true,
                 '--max-time' => 50,
+                '--sleep' => 0,
             ])
             ->andReturn(0);
     }
